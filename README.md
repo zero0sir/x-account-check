@@ -1,8 +1,10 @@
-# X 账号体检（Userscript）
+# X查成分（Userscript）
+
+> 给 X 账号查成分：FF 比、发帖形式、内容倾向、号龄，还有可选的 AI 印象摘要。
 
 在 X（原 Twitter）的时间线和个人主页上，给每个账号贴一排小标签：一眼看出这个号的 FF 比、发帖形式、内容倾向和号龄。
 
-![version](https://img.shields.io/badge/version-3.1.0-blue)
+![version](https://img.shields.io/badge/version-3.2.0-blue)
 
 ## 功能
 
