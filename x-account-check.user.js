@@ -1,13 +1,19 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.4.0
-// @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。零额外请求、零外传、不碰 cookie，只收割页面自己已加载的响应数据。
+// @version 2.5.0
+// @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
 // @match https://twitter.com/*
 // @icon https://abs.twimg.com/favicons/twitter.3.ico
-// @grant none
+// @grant GM_setValue
+// @grant GM_getValue
+// @grant GM_xmlhttpRequest
+// @grant unsafeWindow
+// @connect api.deepseek.com
+// @connect generativelanguage.googleapis.com
+// @connect api.openai.com
 // @run-at document-start
 // @noframes
 // @license MIT
@@ -39,7 +45,8 @@
 * 按单一占比从上往下判定：转推为主（转推>=60%）→ 自发为主（自发>=60%）
 * → 回复为主（回复>=55%）→ 引用为主（引用>=40%）→ 混合发言（不贴 chip，只在悬停显示占比）
 * 样本 5–9 条：带「?」不带百分比；>=10 条：带百分比；<5 条：不贴形式标签。
-* 最多贴 1 个，优先级：抽奖/福利 → 外链/引流 → 技术/开发 → ACG/游戏 → 图频为主
+* 最多贴 1 个，优先级：抽奖/福利 → 外链/引流 → VRChat/DJ（特化） → 技术/开发 → ACG/游戏
+* （v2.5：「图频为主」降级为悬停里的形式备注，不再冒充内容标签；VRChat/DJ 为特化类别优先于泛化类别）
 * 样本（自发+引用）15 条起在悬停里以「倾向」出现，20 条以上才贴 chip（抽奖/引流 15 条即可贴）。
 * 「日常/随记」只进悬停不贴 chip；时政/引战/水军/营销号类标签不做（关键词分不清、贴错是扣帽子）。
 * 新号 <=30 天，显示「新号·N天」；老号 >=10 年，显示「老号·N年」；中间不贴。
@@ -52,6 +59,10 @@
 
 (function () {
 'use strict';
+
+// v2.5 起脚本运行在 Tampermonkey 沙箱里 (为了把 AI 密钥隔离在 GM 存储中),
+// 页面本体一律经 unsafeWindow 访问; 收割钩子挂在页面自己的 fetch/XHR 上。
+const PW = (typeof unsafeWindow !== 'undefined')? unsafeWindow: window;
 
 // ---------- 常量 / 阈值 ----------
 const STORAGE_KEY = 'xac_v2_stats_v1';
@@ -98,6 +109,18 @@ const TECH_WEAK_C = compileWords(TECH_WEAK);
 const ACG_STRONG_C = compileWords(ACG_STRONG);
 const ACG_WEAK_C = compileWords(ACG_WEAK);
 
+// VRChat / DJ 词表 (v2.5): 特化类别, 优先于泛化的技术/ACG
+const VRC_STRONG = ['vrchat', 'vrc.group', '#vrchat', '#vrc_', 'vrchatワールド', 'quest対応', 'vrcイベント', 'vr睡眠', 'vrc写真', 'vrchatアバター', 'vrdj'];
+const VRC_WEAK = ['アバター', 'ワールド', '改変', 'unity', 'blender', 'shader', '3dモデル', 'バーチャル', 'メタバース', 'booth'];
+const VRC_CORE_WEAK = ['アバター', 'ワールド', '改変', 'バーチャル']; // 弱词凑对时至少含 1 个 VRC 本味词, 防 Unity/Blender 误报
+const DJ_STRONG = ['vrdj', '#vrdj', 'djイベント', 'dj告知', 'タイムテーブル', 'cdj', 'ddj', 'rekordbox', 'traktor', 'serato', 'b2b', 'アニクラ', 'クラブイベント', 'mixcloud', 'soundcloud', '主催イベント', 'イベント主催', 'さぶかるすたーらいと'];
+const DJ_WEAK = ['dj', 'a-pop', 'フライヤー', 'セトリ', 'setlist', 'bpm', 'remix', '出演', 'アニソン', 'ボカロ', 'house', 'techno', 'dnb', 'デザイン担当', '告知', 'ゲストdj', 'オープンdj'];
+const VRC_STRONG_C = compileWords(VRC_STRONG);
+const VRC_WEAK_C = compileWords(VRC_WEAK);
+const VRC_CORE_C = compileWords(VRC_CORE_WEAK);
+const DJ_STRONG_C = compileWords(DJ_STRONG);
+const DJ_WEAK_C = compileWords(DJ_WEAK);
+
 const RESERVED_PATHS = new Set([
 'i', 'home', 'explore', 'notifications', 'messages', 'search', 'hashtag',
 'compose', 'settings', 'tos', 'privacy', 'jobs', 'lists', 'communities',
@@ -118,7 +141,7 @@ fb: typeof val?.fb === 'boolean'? val.fb: null,
 fg: typeof val?.fg === 'boolean'? val.fg: null,
 ca: (typeof val?.ca === 'number' && Number.isFinite(val.ca) && val.ca > 0 && val.ca < 8.64e15)? val.ca: null,
 sc: num(val?.sc),
-bt: val?.bt === true, ba: val?.ba === true,
+bt: val?.bt === true, ba: val?.ba === true, bv: val?.bv === true, bd: val?.bd === true,
 s: [], p: [], q: [], r: [], o: [],
 };
 const seen = new Set();
@@ -156,7 +179,7 @@ if (typeof k === 'string' && v && typeof v === 'object') userStore.set(k.toLower
 
 function serializeStore(limit) {
 return Array.from(userStore.entries()).slice(-limit).map(([k, v]) => [k, {
-f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined,
+f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined,
 o: v.o.map((it) => it.k + it.id + ((it.bits || it.len)? `:${it.bits || 0}:${it.len || 0}`: '')),
 }]);
 }
@@ -176,7 +199,7 @@ function getOrCreateRecord(screenName) {
 const key = screenName.toLowerCase();
 let rec = userStore.get(key);
 if (rec) userStore.delete(key); // LRU：摸过的挪到最后
-else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, s: [], p: [], q: [], r: [], o: []};
+else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, s: [], p: [], q: [], r: [], o: []};
 userStore.set(key, rec);
 while (userStore.size > MAX_USERS) userStore.delete(userStore.keys().next().value);
 return rec;
@@ -192,6 +215,8 @@ if (typeof meta.createdAtMs === 'number' &&!Number.isNaN(meta.createdAtMs)) rec.
 if (typeof meta.statuses === 'number') rec.sc = meta.statuses;
 if (typeof meta.bioTech === 'boolean') rec.bt = meta.bioTech;
 if (typeof meta.bioAcg === 'boolean') rec.ba = meta.bioAcg;
+if (typeof meta.bioVrc === 'boolean') rec.bv = meta.bioVrc;
+if (typeof meta.bioDj === 'boolean') rec.bd = meta.bioDj;
 scheduleSave();
 }
 
@@ -238,6 +263,15 @@ if (LURE_WORDS.some((w) => lower.includes(w))) bits |= 8;
 if (hasMsg) bits |= 16;
 if (techDomain || wordIn(TECH_STRONG_C, lower) || countDistinctWords(TECH_WEAK_C, lower) >= 2 || text.includes('`')) bits |= 32;
 if (acgDomain || wordIn(ACG_STRONG_C, lower) || countDistinctWords(ACG_WEAK_C, lower) >= 2) bits |= 64;
+// VRChat 位 128 / DJ 位 256: 域名强信号在 urls 循环里单独记
+let vrcDomain = false, djDomain = false;
+for (const u of urls) {
+const host = (u?.expanded_url || '').toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+if (host === 'vrc.group' || host === 'vrchat.com' || host.endsWith('.vrchat.com')) vrcDomain = true;
+if (host === 'mixcloud.com' || host === 'soundcloud.com' || host.endsWith('.mixcloud.com')) djDomain = true;
+}
+if (vrcDomain || wordIn(VRC_STRONG_C, lower) || (countDistinctWords(VRC_WEAK_C, lower) >= 2 && wordIn(VRC_CORE_C, lower))) bits |= 128;
+if (djDomain || wordIn(DJ_STRONG_C, lower) || countDistinctWords(DJ_WEAK_C, lower) >= 2) bits |= 256;
 const len = text.replace(/https?:\/\/\S+/g, '').replace(/@\w+/g, '').trim().length;
 return { bits, len};
 }
@@ -268,8 +302,8 @@ const followingThem = typeof node.relationship_perspectives?.following === 'bool
 const createdRaw = node.core?.created_at?? node.legacy?.created_at;
 const createdMs = typeof createdRaw === 'string'? Date.parse(createdRaw): NaN;
 const statuses = typeof node.legacy?.statuses_count === 'number'? node.legacy.statuses_count: undefined;
-// bio 信号: 只存「命中技术/ACG」两个标记, 不存简介原文。bio 只当助推器, 不单独定标签。
-let bioTech, bioAcg;
+// bio 信号: 只存「命中技术/ACG/VRChat/DJ」标记, 不存简介原文。bio 只当助推器, 不单独定标签。
+let bioTech, bioAcg, bioVrc, bioDj;
 const desc = node.legacy?.description;
 if (typeof desc === 'string') {
 const dl = desc.toLowerCase();
@@ -283,6 +317,8 @@ if (ACG_HOSTS.some((h) => host === h || host.endsWith('.' + h))) dAcg = true;
 }
 bioTech = dTech || wordIn(TECH_STRONG_C, dl) || countDistinctWords(TECH_WEAK_C, dl) >= 2;
 bioAcg = dAcg || wordIn(ACG_STRONG_C, dl) || countDistinctWords(ACG_WEAK_C, dl) >= 2;
+bioVrc = wordIn(VRC_STRONG_C, dl) || (countDistinctWords(VRC_WEAK_C, dl) >= 2 && wordIn(VRC_CORE_C, dl)) || dl.includes('vrc.group');
+bioDj = wordIn(DJ_STRONG_C, dl) || countDistinctWords(DJ_WEAK_C, dl) >= 2;
 }
 if (hasCounts || followedBy!== null || followingThem!== null ||!Number.isNaN(createdMs) || statuses!== undefined || bioTech!== undefined) {
 upsertUserMeta(userScreenName, {
@@ -291,9 +327,10 @@ following: hasCounts? following: undefined,
 followedBy, followingThem,
 createdAtMs: createdMs,
 statuses,
-bioTech, bioAcg,
+bioTech, bioAcg, bioVrc, bioDj,
 });
 }
+cacheProfile(userScreenName, node.core?.name ?? node.legacy?.name, typeof desc === 'string'? desc: undefined);
 }
 
 function isUserObject(node) {
@@ -341,7 +378,9 @@ if (!inEmbedded && tweetId && legacy && authorName && typeof legacy.full_text ==
 const isRT = Boolean(legacy.retweeted_status_result || legacy.retweeted_status_id_str || legacy.full_text.startsWith('RT @'));
 const isQuote =!isRT && Boolean(legacy.is_quote_status || tweetNode.quoted_status_result);
 const isReply =!isRT &&!isQuote && Boolean(legacy.in_reply_to_status_id_str || legacy.in_reply_to_user_id_str);
-recordTweetSample(authorName, tweetId, isRT? 'r': isQuote? 'q': isReply? 'p': 's', tweetFeatures(legacy));
+const kind = isRT? 'r': isQuote? 'q': isReply? 'p': 's';
+recordTweetSample(authorName, tweetId, kind, tweetFeatures(legacy));
+if (kind !== 'r') cacheTweetText(authorName, legacy.full_text);
 }
 
 if (Array.isArray(node)) {
@@ -372,13 +411,13 @@ return u.pathname.startsWith('/i/api/') || u.pathname.includes('/graphql/') || u
 
 // 直接包裹（主世界运行，无注入、无 postMessage）
 const xhrUrls = new WeakMap();
-const origOpen = XMLHttpRequest.prototype.open;
-const origSend = XMLHttpRequest.prototype.send;
-XMLHttpRequest.prototype.open = function (method, url,...rest) {
+const origOpen = PW.XMLHttpRequest.prototype.open;
+const origSend = PW.XMLHttpRequest.prototype.send;
+PW.XMLHttpRequest.prototype.open = function (method, url,...rest) {
 try { xhrUrls.set(this, typeof url === 'string'? url: (url? String(url): ''));} catch (_) {}
 return origOpen.call(this, method, url,...rest);
 };
-XMLHttpRequest.prototype.send = function (...args) {
+PW.XMLHttpRequest.prototype.send = function (...args) {
 if (isXApiUrl(xhrUrls.get(this))) {
 this.addEventListener('load', function () {
 try {
@@ -392,9 +431,9 @@ else if (this.responseType === 'json' && this.response) scanPayload(this.respons
 return origSend.apply(this, args);
 };
 
-const origFetch = window.fetch;
+const origFetch = PW.fetch;
 if (typeof origFetch === 'function') {
-window.fetch = async function (...args) {
+PW.fetch = async function (...args) {
 const res = await origFetch.apply(this, args);
 try {
 const a0 = args[0];
@@ -446,7 +485,7 @@ return { typeName, label, color: colors[typeName], tentative, insufficient: fals
 
 function computeContent(rec) {
 const n = rec.o.length;
-let m = 0, lot = 0, ext = 0, lure = 0, msg = 0, tech = 0, acg = 0, med = 0, lenSum = 0;
+let m = 0, lot = 0, ext = 0, lure = 0, msg = 0, tech = 0, acg = 0, med = 0, lenSum = 0, vrc = 0, dj = 0;
 for (const it of rec.o) {
 if (it.bits & 1) lot++;
 if (it.k === 's' || it.k === 'q') {
@@ -457,10 +496,12 @@ if (it.bits & 8) lure++;
 if (it.bits & 16) msg++;
 if (it.bits & 32) tech++;
 if (it.bits & 64) acg++;
+if (it.bits & 128) vrc++;
+if (it.bits & 256) dj++;
 lenSum += it.len || 0;
 }
 }
-const colors = { '抽奖/福利': '#dc2626', '外链/引流': '#ea580c', '技术/开发': '#0369a1', 'ACG/游戏': '#db2777', '图频为主': '#7c3aed'};
+const colors = { '抽奖/福利': '#dc2626', '外链/引流': '#ea580c', '技术/开发': '#0369a1', 'ACG/游戏': '#db2777', 'VRChat/DJ': '#6d28d9', 'VRChat': '#7c3aed', 'DJ/音乐': '#c026d3'};
 let badge = null, tendency = null;
 if (n >= 15 && lot >= 5 && lot / n >= 0.30) badge = '抽奖/福利';
 else if (m >= 15 && ext / m >= 0.5 && (lure / m >= 0.2 || msg / m >= 0.3)) badge = '外链/引流';
@@ -478,20 +519,24 @@ if (m >= 15 && hits >= 5 && rate >= 0.25) return 'badge';
 if (m >= 10 && hits >= 3 && rate >= 0.15) return 'tendency';
 return null;
 };
-const picTier = (m >= 20 && med / m >= 0.65 && lenSum / m <= 40)? 'badge'
-: (m >= 15 && med / m >= 0.65 && lenSum / m <= 40)? 'tendency': null;
+// 特化类别 VRChat/DJ 优先于泛化的技术/ACG; 两系都命中时合并为 VRChat/DJ
+const vrcT = tier(vrc, rec.bv), djT = tier(dj, rec.bd);
+let specName = null, specTier = null;
+if (vrcT && djT) { specName = 'VRChat/DJ'; specTier = (vrcT === 'badge' || djT === 'badge')? 'badge': 'tendency'; }
+else if (vrcT) { specName = 'VRChat'; specTier = vrcT; }
+else if (djT) { specName = 'DJ/音乐'; specTier = djT; }
 const cands = [
+[specName, specTier],
 ['技术/开发', tier(tech, rec.bt)],
 ['ACG/游戏', tier(acg, rec.ba)],
-['图频为主', picTier],
-];
+].filter((c) => c[0]);
 const hitBadge = cands.find((c) => c[1] === 'badge');
 const hitTend = cands.find((c) => c[1] === 'tendency');
 if (hitBadge) badge = hitBadge[0];
 else if (hitTend) tendency = hitTend[0];
 }
 if (!badge &&!tendency && m >= 25 && n > 0 && rec.s.length / n >= 0.6 && ext / m <= 0.1) tendency = '日常/随记';
-return { badge, tendency, color: badge? colors[badge]: '#64748b', m, n};
+return { badge, tendency, color: badge? colors[badge]: '#64748b', m, n, mediaRate: m > 0? med / m: 0, avgLen: m > 0? lenSum / m: 0};
 }
 
 function ageInfo(rec) {
@@ -520,6 +565,11 @@ lines.push(`📝 形式: 样本不足（${n}/5，多刷一会儿他的帖子）`
 }
 if (content && content.badge) lines.push(`🏷 内容: ${content.badge}（样本${content.m}条自发/引用帖估算）`);
 else if (content && content.tendency) lines.push(`🏷 内容倾向: ${content.tendency}（样本偏少或仅作参考，估算）`);
+if (content && content.m >= 10 && content.mediaRate >= 0.65 && content.avgLen <= 40) {
+lines.push(`🖼 发帖形式: 图多字少（带图/视频 ${Math.round(content.mediaRate * 100)}% · 平均 ${Math.round(content.avgLen)} 字）`);
+}
+const aiRes = aiResults.get(handle.toLowerCase());
+if (aiRes) lines.push(`🤖 AI画像: ${aiRes.primary}｜${aiRes.summary}（${aiRes.model} 分析）`);
 const ai = ageInfo(rec);
 if (ai && typeof rec.sc === 'number' && ai.ageDays > 0 && n >= 10) {
 const freq = rec.sc / ai.ageDays;
@@ -535,6 +585,170 @@ lines.push(`📅 创建: ${ymd}（${ageTxt}）`);
 return lines.join('\n');
 }
 
+// ---------- 2.5 AI 一句话画像（可选功能, 默认关, 手动点击才发送） ----------
+// 规矩: 样本原文只存内存 (最近 60 人 × 每人 12 条, 刷新即没), 永不落盘;
+// 落盘的只有 AI 返回的分类结论。密钥只存 Tampermonkey 隔离存储 (GM_setValue),
+// 不进页面世界、不进 localStorage。发送范围: 仅目标账号的显示名/简介/公开帖子摘录,
+// 只发往用户自己配置的服务商, 不经过任何中间服务器。
+const textCache = new Map();
+function touchCache(key) {
+let c = textCache.get(key);
+if (c) textCache.delete(key);
+else c = { name: '', bio: '', texts: [] };
+textCache.set(key, c);
+while (textCache.size > 60) textCache.delete(textCache.keys().next().value);
+return c;
+}
+function cacheProfile(screenName, name, bio) {
+if (!screenName) return;
+const c = touchCache(screenName.toLowerCase());
+if (name) c.name = String(name).slice(0, 60);
+if (typeof bio === 'string' && bio) c.bio = bio.slice(0, 300);
+}
+function cacheTweetText(screenName, text) {
+if (!screenName || !text) return;
+const c = touchCache(screenName.toLowerCase());
+const t = String(text).replace(/\s+/g, ' ').trim().slice(0, 140);
+if (t && !c.texts.includes(t)) {
+c.texts.push(t);
+if (c.texts.length > 12) c.texts.shift();
+}
+}
+
+const aiResults = new Map();
+try {
+const savedAi = GM_getValue('xac_ai_results', '');
+if (savedAi) { const obj = JSON.parse(savedAi); for (const k in obj) aiResults.set(k, obj[k]); }
+} catch (_) {}
+function saveAiResult(key, res) {
+aiResults.set(key, res);
+try {
+const obj = {};
+for (const [k, v] of aiResults) obj[k] = v;
+GM_setValue('xac_ai_results', JSON.stringify(obj));
+} catch (_) {}
+}
+
+const AI_PROVIDERS = {
+deepseek: { label: 'DeepSeek', defModel: 'deepseek-chat' },
+gemini: { label: 'Gemini', defModel: 'gemini-2.5-flash' },
+openai: { label: 'OpenAI', defModel: 'gpt-4o-mini' },
+};
+function aiConfig() {
+try { return JSON.parse(GM_getValue('xac_ai_cfg', 'null')) || null; } catch (_) { return null; }
+}
+function setupAi() {
+const cur = aiConfig();
+if (!cur) {
+const ok = confirm('启用「AI 一句话画像」前请确认:\n\n'
++ '1. 发送内容: 目标账号的显示名、简介、最近公开帖子摘录。不含你的 cookie、令牌、私信等任何私密信息。\n'
++ '2. 发送去向: 只发往你自己填写的 AI 服务商, 不经过脚本作者或任何中间服务器。\n'
++ '3. 性质: 这是把他人公开帖子发给外部 AI 服务的行为, 请自行确认该服务商的数据政策。\n'
++ '4. 费用由你的 API 账户承担; 密钥只保存在 Tampermonkey 隔离存储里, 不会暴露给 X 页面。\n\n'
++ '点「确定」继续设置, 点「取消」放弃。');
+if (!ok) return;
+}
+const pNum = prompt('选择 AI 服务商 (输入数字):\n1 = DeepSeek (便宜, 推荐)\n2 = Gemini\n3 = OpenAI', cur? (cur.provider === 'gemini'? '2': cur.provider === 'openai'? '3': '1'): '1');
+const provider = pNum === '2'? 'gemini': pNum === '3'? 'openai': pNum === '1'? 'deepseek': null;
+if (!provider) return;
+const key = prompt(`填入 ${AI_PROVIDERS[provider].label} 的 API Key (只存本地隔离存储):`, '');
+if (!key) return;
+const model = prompt('模型名 (留空用推荐默认):', cur && cur.provider === provider? cur.model: AI_PROVIDERS[provider].defModel);
+try {
+GM_setValue('xac_ai_cfg', JSON.stringify({ provider, apiKey: key.trim(), model: (model || AI_PROVIDERS[provider].defModel).trim() }));
+alert('AI 画像已设置: ' + AI_PROVIDERS[provider].label + ' / ' + (model || AI_PROVIDERS[provider].defModel));
+} catch (e) { alert('保存失败: ' + e.message); }
+scheduleRender();
+}
+
+const AI_CATEGORIES = ['VRChat/虚拟社交', 'DJ/音乐活动', '视觉/设计创作', '技术/开发', 'ACG/二次元', '生活/日常', '资讯/商业', '其他/信息不足'];
+function buildAiMessages(cache, handle) {
+const system = '你是一个 X (推特) 账号画像分析师。根据账号的显示名、简介和最近帖子, 判断这个账号主要在做什么。'
++ '只输出 JSON, 不要任何其他文字: {"primary":"主类别","secondary":["副类别",...],"summary":"一句话画像","confidence":"high|medium|low","reason":"一句判定依据"}\n'
++ '主类别必须从这些里选一个: ' + AI_CATEGORIES.join(' / ') + '。副类别 0-2 个, 可同表选择也可自由短词。\n'
++ 'summary 是 8-18 个汉字的一句话画像, 用・分隔复合身份 (例: "VRDJ・活动主办・平面设计"、"VRC世界制作・着色器开发"), 要具体, 不要空话。';
+const user = '账号: @' + handle + '\n显示名: ' + (cache.name || '(未知)') + '\n简介: ' + (cache.bio || '(无)')
++ '\n最近帖子样本:\n' + cache.texts.slice(-10).map((t, i) => (i + 1) + '. ' + t).join('\n');
+return { system, user };
+}
+function parseAiJson(text) {
+if (!text) return null;
+const cleaned = String(text).replace(/```json|```/g, '').trim();
+try {
+const obj = JSON.parse(cleaned.slice(cleaned.indexOf('{'), cleaned.lastIndexOf('}') + 1));
+if (!obj || typeof obj.summary !== 'string' || !obj.summary) return null;
+return {
+primary: AI_CATEGORIES.includes(obj.primary)? obj.primary: '其他/信息不足',
+secondary: Array.isArray(obj.secondary)? obj.secondary.filter((x) => typeof x === 'string').slice(0, 2): [],
+summary: obj.summary.slice(0, 26),
+confidence: ['high', 'medium', 'low'].includes(obj.confidence)? obj.confidence: 'low',
+reason: typeof obj.reason === 'string'? obj.reason.slice(0, 80): '',
+};
+} catch (_) { return null; }
+}
+function gmPost(url, headers, dataObj) {
+return new Promise((resolve, reject) => {
+GM_xmlhttpRequest({
+method: 'POST', url, headers, data: JSON.stringify(dataObj), timeout: 60000,
+onload: (r) => {
+try { resolve(JSON.parse(r.responseText)); }
+catch (e) { reject(new Error('服务商返回了非 JSON 内容 (HTTP ' + r.status + ')')); }
+},
+onerror: () => reject(new Error('网络请求失败')),
+ontimeout: () => reject(new Error('请求超时')),
+});
+});
+}
+async function callAi(cfg, cache, handle) {
+const { system, user } = buildAiMessages(cache, handle);
+let rawText = '';
+if (cfg.provider === 'gemini') {
+const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(cfg.model) + ':generateContent?key=' + encodeURIComponent(cfg.apiKey);
+const resp = await gmPost(url, { 'Content-Type': 'application/json' }, {
+contents: [{ parts: [{ text: system + '\n\n' + user }] }],
+generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+});
+rawText = resp?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+if (!rawText && resp?.error) throw new Error(resp.error.message || 'Gemini 返回错误');
+} else {
+const url = cfg.provider === 'openai'? 'https://api.openai.com/v1/chat/completions': 'https://api.deepseek.com/chat/completions';
+const resp = await gmPost(url, { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.apiKey }, {
+model: cfg.model, temperature: 0.2,
+messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+});
+rawText = resp?.choices?.[0]?.message?.content || '';
+if (!rawText && resp?.error) throw new Error(resp.error.message || '服务商返回错误');
+}
+const parsed = parseAiJson(rawText);
+if (!parsed) throw new Error('AI 返回内容解析失败, 原文: ' + String(rawText).slice(0, 120));
+return parsed;
+}
+let aiBusy = false;
+async function runAiAnalysis(handle) {
+if (aiBusy) return;
+let cfg = aiConfig();
+if (!cfg) { setupAi(); cfg = aiConfig(); if (!cfg) return; }
+const key = handle.toLowerCase();
+const cache = textCache.get(key);
+if (!cache || cache.texts.length < 3) {
+alert('这个人内存里的帖子样本只有 ' + (cache? cache.texts.length: 0) + ' 条 (需要至少 3 条)。\n先点「自动攒样本」或在本页多滚动一会儿, 再回来点 AI 画像。\n(样本只存内存, 刷新页面会清空)');
+return;
+}
+aiBusy = true;
+scheduleRender();
+try {
+const res = await callAi(cfg, cache, handle);
+res.model = AI_PROVIDERS[cfg.provider].label + '/' + cfg.model;
+res.ts = Date.now();
+saveAiResult(key, res);
+} catch (e) {
+alert('AI 分析失败: ' + e.message);
+} finally {
+aiBusy = false;
+scheduleRender();
+}
+}
+
 // ---------- 3. 悬浮提示 ----------
 let tooltipEl = null;
 function ensureTooltip() {
@@ -546,7 +760,7 @@ tooltipEl.style.cssText = 'position:fixed;z-index:9999;display:none;max-width:36
 + 'background:#0f172a;color:#e2e8f0;border:1px solid rgba(148,163,184,.4);border-radius:10px;'
 + 'padding:8px 10px;font-size:12px;line-height:1.55;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.35);';
 document.body.appendChild(tooltipEl);
-window.addEventListener('scroll', hideTooltip, { passive: true});
+PW.addEventListener('scroll', hideTooltip, { passive: true});
 return tooltipEl;
 }
 function showTooltip(e, text) {
@@ -750,10 +964,11 @@ setDim(t.dimCard, dim);
 }
 
 const styleVisible = style &&!style.hidden;
-if (!hasFF &&!styleVisible &&!content.badge &&!isMass &&!isNew &&!isVeteran &&!isOneway) { removeContainer(t.host); setDim(t.dimCard, false); continue;}
+if (!hasFF &&!styleVisible &&!content.badge &&!aiResults.has(key) &&!isMass &&!isNew &&!isVeteran &&!isOneway) { removeContainer(t.host); setDim(t.dimCard, false); continue;}
 
 const ffLabel = hasFF? 'FF' + formatFF(rec.f, rec.fr): '';
-const sig = [key, ffLabel, styleVisible? style.label: '', content.badge || '', isMass? 'm': '', isNew? 'n' + ai.ageDays: '', isVeteran? 'v' + Math.floor(ai.ageYears): '', isOneway? 'o': '', rec.fb].join('|');
+const aiSig = aiResults.get(key);
+const sig = [key, ffLabel, styleVisible? style.label: '', content.badge || '', aiSig? 'ai:' + aiSig.summary: '', isMass? 'm': '', isNew? 'n' + ai.ageDays: '', isVeteran? 'v' + Math.floor(ai.ageYears): '', isOneway? 'o': '', rec.fb].join('|');
 let container = hostContainers.get(t.host);
 if (container &&!container.isConnected) container = null;
 if (container && container.dataset.sig === sig && container.parentElement === t.targetRow) {
@@ -778,6 +993,8 @@ container.textContent = '';
 if (hasFF) container.appendChild(badgeSpan(ffLabel, ffColor(rec.f, rec.fr)));
 if (styleVisible) container.appendChild(badgeSpan(style.label, style.color, style.tentative? 'opacity:.75;': ''));
 if (content.badge) container.appendChild(badgeSpan(content.badge, content.color));
+const aiR = aiResults.get(key);
+if (aiR) container.appendChild(badgeSpan('AI ' + (aiR.summary.length > 14? aiR.summary.slice(0, 14) + '…': aiR.summary), '#0f766e'));
 if (isMass) container.appendChild(badgeSpan('关注过多', '#be123c'));
 if (isOneway) container.appendChild(badgeSpan('单向关注', '#b45309'));
 if (isNew) container.appendChild(badgeSpan(ai.ageDays < 1? '新号·<1天': `新号·${ai.ageDays}天`, '#0369a1'));
@@ -805,7 +1022,7 @@ return rec? rec.s.length + rec.p.length + rec.q.length + rec.r.length: 0;
 }
 function stopAutoHarvest(backToTop) {
 if (autoHarvest) { clearInterval(autoHarvest.timer); autoHarvest = null; }
-if (backToTop) window.scrollTo(0, 0);
+if (backToTop) PW.scrollTo(0, 0);
 scheduleRender();
 }
 function startAutoHarvest(handle) {
@@ -816,7 +1033,7 @@ autoHarvest.timer = setInterval(() => {
 if (!autoHarvest) return;
 const cur = getProfileHandle();
 if (!cur || cur.toLowerCase() !== autoHarvest.handle) { stopAutoHarvest(false); return; }
-window.scrollBy(0, Math.floor(window.innerHeight * 0.9));
+PW.scrollBy(0, Math.floor(PW.innerHeight * 0.9));
 autoHarvest.rounds++;
 const now = sampleTotal(autoHarvest.handle);
 if (now === autoHarvest.last) autoHarvest.stale++; else { autoHarvest.stale = 0; autoHarvest.last = now; }
@@ -876,12 +1093,15 @@ const btnHtml = harvesting
 : sampleN >= MAX_TWEETS_PER_USER
 ? `<div style="margin-top:8px;font-size:12px;opacity:.65;">样本已满（70 条），分类已按全量样本计算</div>`
 : `<button id="xac-harvest-btn" style="${btnStyle}">▶ 自动攒样本（当前 ${sampleN} 条 · 点后自动向下滚动本页）</button>`;
+const aiResP = aiResults.get(handle.toLowerCase());
+const aiBtnHtml = `<button id="xac-ai-btn" style="${btnStyle}">${aiBusy? '🤖 分析中…': '🤖 AI 一句话画像'}</button> <button id="xac-ai-cfg" style="${btnStyle}">⚙ AI 设置</button>`;
+const aiBlock = aiResP? `<div style="margin-top:2px;">🤖 AI画像: ${aiResP.primary}｜<b>${aiResP.summary}</b>${aiResP.secondary && aiResP.secondary.length? `（${aiResP.secondary.join('、')}）`: ''}<div style="opacity:.65;font-size:11px;">${aiResP.reason || ''}${aiResP.model? ' · ' + aiResP.model: ''}</div></div>`: '';
 const html = `<div style="font-size:13px;line-height:1.6;">`
 + `<div style="margin-bottom:4px;">${chips.map((c) => `<span style="display:inline-block;padding:1px 8px;margin:0 4px 4px 0;border-radius:999px;background:#334155;color:#fff;font-size:12px;line-height:18px;">${c}</span>`).join('')}</div>`
 + `<div style="border:1px solid rgba(128,128,128,.35);border-radius:12px;padding:10px 12px;background:rgba(128,128,128,.06);">`
 + `<div>@${handle} · X账号体检 v2</div><div>◯ ${relTxt}</div>`
-+ `<div>📊 FF比: ${ffTxt}（${countsTxt}）</div><div>📝 形式: ${styleTxt}</div><div>🏷 内容: ${contentTxt}</div><div>📅 创建: ${createdTxt}</div>`
-+ `<div style="opacity:.65;font-size:11px;">数据来源：本页及浏览过程中 X 自己返回的响应，本地攒存，无外部发送。内容分类为本地关键词估算，仅供参考。</div>${btnHtml}</div></div>`;
++ `<div>📊 FF比: ${ffTxt}（${countsTxt}）</div><div>📝 形式: ${styleTxt}</div><div>🏷 内容: ${contentTxt}</div>${aiBlock}<div>📅 创建: ${createdTxt}</div>`
++ `<div style="opacity:.65;font-size:11px;">数据来源：本页及浏览过程中 X 自己返回的响应，本地攒存，无外部发送。内容分类为本地关键词估算，仅供参考。AI 画像仅在点击时把该账号公开资料发往你配置的 AI 服务商。</div>${btnHtml} ${aiBtnHtml}</div></div>`;
 // 插入到粉丝/关注数那一行的外层下方 (只在主列里找, 防标签页误爆)
 const col = document.querySelector('[data-testid="primaryColumn"]') || document;
 let anchor = null;
@@ -907,6 +1127,10 @@ panel.innerHTML = html;
 after.insertAdjacentElement('afterend', panel);
 const hvBtn = document.getElementById('xac-harvest-btn');
 if (hvBtn) hvBtn.onclick = () => { if (autoHarvest) stopAutoHarvest(false); else startAutoHarvest(handle); };
+const aiBtn = document.getElementById('xac-ai-btn');
+if (aiBtn) aiBtn.onclick = () => runAiAnalysis(handle);
+const aiCfgBtn = document.getElementById('xac-ai-cfg');
+if (aiCfgBtn) aiCfgBtn.onclick = () => setupAi();
 }
 
 // ---------- 6. 调度与观察 ----------
@@ -917,7 +1141,7 @@ renderTimer = setTimeout(() => { renderTimer = null; try { renderBadges();} catc
 }
 
 function init() {
-try { if (window.__INITIAL_STATE__) scanPayload(window.__INITIAL_STATE__);} catch (_) {}
+try { if (PW.__INITIAL_STATE__) scanPayload(PW.__INITIAL_STATE__);} catch (_) {}
 const mo = new MutationObserver((mutations) => {
 for (const m of mutations) {
 const t = m.target;
