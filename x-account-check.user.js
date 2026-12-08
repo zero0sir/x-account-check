@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.8.0
+// @version 2.8.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -733,7 +733,7 @@ GM_setValue('xac_ai_results', JSON.stringify(obj));
 
 const AI_PROVIDERS = {
 deepseek: { label: 'DeepSeek', defModel: 'deepseek-chat' },
-gemini: { label: 'Gemini', defModel: 'gemini-2.5-flash' },
+gemini: { label: 'Gemini', defModel: 'gemini-3.5-flash-lite' }, // 2.5-flash 已对新用户关闭 (API 原文提示改用 3.5-flash-lite)
 openai: { label: 'OpenAI', defModel: 'gpt-4o-mini' },
 };
 function aiConfig() {
@@ -761,7 +761,7 @@ card.innerHTML = '<div style="font-size:15px;font-weight:700;">⚙ AI 一句话�
 + Object.entries(AI_PROVIDERS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('') + '</select>'
 + `<label style="${label}">API Key</label><input id="xac-set-key" type="password" autocomplete="off" placeholder="粘贴你的 API Key" style="${input}">`
 + `<div id="xac-set-keyhelp" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
-+ `<label style="${label}">模型</label><input id="xac-set-model" list="xac-model-list" style="${input}"><datalist id="xac-model-list"></datalist>`
++ `<label style="${label}">模型</label><select id="xac-set-model" style="${input}"></select><input id="xac-set-model-custom" placeholder="输入自定义模型名" style="${input};margin-top:6px;display:none;">`
 + `<div id="xac-set-hint" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
 + '<div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">'
 + '<button id="xac-set-clear" style="padding:6px 12px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + sub + ';cursor:pointer;">清除配置</button>'
@@ -771,7 +771,8 @@ overlay.appendChild(card);
 document.body.appendChild(overlay);
 const sel = card.querySelector('#xac-set-provider');
 const keyIn = card.querySelector('#xac-set-key');
-const modelIn = card.querySelector('#xac-set-model');
+const modelSel = card.querySelector('#xac-set-model');
+const modelCustom = card.querySelector('#xac-set-model-custom');
 const hint = card.querySelector('#xac-set-hint');
 const keyHelp = card.querySelector('#xac-set-keyhelp');
 const KEY_HELP = {
@@ -779,21 +780,23 @@ deepseek: { url: 'https://platform.deepseek.com/api_keys', text: 'DeepSeek 开�
 gemini: { url: 'https://aistudio.google.com/apikey', text: 'Google AI Studio → Get API key, 用 Google 账号登录即可, 有免费额度, 新手最推荐。' },
 openai: { url: 'https://platform.openai.com/api-keys', text: 'OpenAI Platform → API keys → 新建。需绑卡或充值后才能调用。' },
 };
-const list = card.querySelector('#xac-model-list');
-const MODEL_SUGGESTIONS = { deepseek: ['deepseek-chat', 'deepseek-reasoner'], gemini: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'], openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'] };
+const MODEL_SUGGESTIONS = { deepseek: ['deepseek-chat', 'deepseek-reasoner'], gemini: ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'], openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'] };
 function syncProvider(keepModel) {
 const pv = AI_PROVIDERS[sel.value];
-list.innerHTML = MODEL_SUGGESTIONS[sel.value].map((m) => `<option value="${m}">`).join('');
-if (!keepModel) modelIn.value = pv.defModel;
+const presets = MODEL_SUGGESTIONS[sel.value];
+modelSel.innerHTML = presets.map((m) => `<option value="${m}">${m}</option>`).join('') + '<option value="__custom">自定义…</option>';
+if (!keepModel) { modelSel.value = pv.defModel; modelCustom.style.display = 'none'; }
+else if (cur.model && !presets.includes(cur.model)) { modelSel.value = '__custom'; modelCustom.style.display = ''; modelCustom.value = cur.model; }
+else if (cur.model) modelSel.value = cur.model;
 hint.textContent = '默认模型: ' + pv.defModel + ' (可改成你账号可用的其他模型)';
 const kh = KEY_HELP[sel.value];
 keyHelp.innerHTML = '去哪拿 Key: <a href="' + kh.url + '" target="_blank" rel="noopener" style="color:#2563eb;">' + kh.url.replace('https://', '') + '</a><br>' + kh.text;
 }
 sel.value = cur.provider in AI_PROVIDERS? cur.provider: 'deepseek';
 keyIn.value = cur.apiKey || '';
-modelIn.value = cur.model || AI_PROVIDERS[sel.value].defModel;
 syncProvider(true);
 sel.onchange = () => syncProvider(false);
+modelSel.onchange = () => { modelCustom.style.display = modelSel.value === '__custom'? '': 'none'; };
 function close() { overlay.remove(); }
 overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
 card.querySelector('#xac-set-cancel').onclick = close;
@@ -802,7 +805,8 @@ card.querySelector('#xac-set-save').onclick = () => {
 const key = keyIn.value.trim();
 if (!key) { hint.textContent = '⚠ 先填 API Key 才能保存'; hint.style.color = '#dc2626'; return; }
 try {
-GM_setValue('xac_ai_cfg', JSON.stringify({ provider: sel.value, apiKey: key, model: modelIn.value.trim() || AI_PROVIDERS[sel.value].defModel }));
+const chosenModel = modelSel.value === '__custom'? (modelCustom.value.trim() || AI_PROVIDERS[sel.value].defModel): modelSel.value;
+GM_setValue('xac_ai_cfg', JSON.stringify({ provider: sel.value, apiKey: key, model: chosenModel }));
 } catch (e) { hint.textContent = '保存失败: ' + e.message; return; }
 close();
 scheduleRender();
@@ -897,7 +901,7 @@ res.model = AI_PROVIDERS[cfg.provider].label + '/' + cfg.model;
 res.ts = Date.now();
 saveAiResult(key, res);
 } catch (e) {
-alert('AI 分析失败: ' + e.message);
+alert('AI 分析失败: ' + e.message + (/no longer available|not available|not found|NOT_FOUND/i.test(e.message)? '\n\n这个模型对你的账号不可用, 点「⚙ AI 设置」换一个模型再试。': ''));
 } finally {
 aiBusy = false;
 scheduleRender();
