@@ -26,22 +26,26 @@ globalThis.localStorage = { _d: {}, getItem(k) { return this._d[k] ?? null; }, s
 globalThis.userStore = new Map();
 globalThis.nodeBudget = 0;
 globalThis.aiResults = new Map();
+globalThis._gm = {};
+globalThis.GM_getValue = (k, d) => (k in globalThis._gm ? globalThis._gm[k] : d);
+globalThis.GM_setValue = (k, v) => { globalThis._gm[k] = v; };
 
-let code = 'function scheduleSave() {} function scheduleRender() {} const textCache = new Map(); const dirtyUsers = new Set(); function markDirty(k) { dirtyUsers.add(k); }\n';
+let code = 'function scheduleSave() {} function scheduleRender() {} const textCache = new Map(); const dirtyUsers = new Set(); function markDirty(k) { dirtyUsers.add(k); } let _prefsCache = null;\n';
 const consts = ['STORAGE_KEY', 'FEATURE_VER', 'MAX_USERS', 'MAX_TWEETS_PER_USER', 'VALID_KINDS', 'SKIP_KEYS',
   'LOTTERY_WORDS', 'LURE_WORDS', 'MSG_HOSTS', 'TECH_HOSTS', 'TECH_STRONG', 'TECH_WEAK', 'ACG_HOSTS', 'ACG_STRONG', 'ACG_WEAK',
   'VRC_STRONG', 'VRC_WEAK', 'VRC_CORE_WEAK', 'DJ_STRONG', 'DJ_WEAK', 'PET_STRONG', 'PET_WEAK', 'PHOTO_STRONG', 'PHOTO_WEAK',
-  'FIN_STRONG', 'FIN_WEAK', 'SPORT_STRONG', 'SPORT_WEAK',
+  'FIN_STRONG', 'FIN_WEAK', 'SPORT_STRONG', 'SPORT_WEAK', 'MOVIE_STRONG', 'MOVIE_WEAK', 'FOOD_STRONG', 'FOOD_WEAK', 'TRAVEL_STRONG', 'TRAVEL_WEAK',
   'TECH_STRONG_C', 'TECH_WEAK_C', 'ACG_STRONG_C', 'ACG_WEAK_C', 'VRC_STRONG_C', 'VRC_WEAK_C', 'VRC_CORE_C', 'DJ_STRONG_C', 'DJ_WEAK_C',
-  'PET_STRONG_C', 'PET_WEAK_C', 'PHOTO_STRONG_C', 'PHOTO_WEAK_C', 'FIN_STRONG_C', 'FIN_WEAK_C', 'SPORT_STRONG_C', 'SPORT_WEAK_C',
+  'PET_STRONG_C', 'PET_WEAK_C', 'PHOTO_STRONG_C', 'PHOTO_WEAK_C', 'FIN_STRONG_C', 'FIN_WEAK_C', 'SPORT_STRONG_C', 'SPORT_WEAK_C', 'MOVIE_STRONG_C', 'MOVIE_WEAK_C', 'FOOD_STRONG_C', 'FOOD_WEAK_C', 'TRAVEL_STRONG_C', 'TRAVEL_WEAK_C',
   'CREATOR_ROLE_IDS', 'CONSUME_WORDS', 'PRODUCE_WORDS', 'CONSUME_C', 'PRODUCE_C', 'AI_CATEGORIES'];
 for (const c of consts) code += extractConst(c) + '\n';
 code += extractVar('VRC_ROLES') + '\n';
+code += extractVar('CATEGORIES') + '\n';
 code += 'for (const r of VRC_ROLES) { r.strongC = compileWords(r.strong); r.weakC = compileWords(r.weak); }\n';
 for (const fn of ['escapeRegExp', 'compileWords', 'wordIn', 'countDistinctWords', 'normalizeRecord', 'serializeStore', 'serializeRecordValue',
   'getOrCreateRecord', 'upsertUserMeta', 'recordTweetSample', 'cmpTweetId', 'catBits', 'tweetFeatures', 'computeContent',
-  'escapeHtml', 'parseAiJson', 'mergeRecord', 'aiFallbackLabel']) code += extractFn(fn) + '\n';
-code += 'globalThis.__x = { tweetFeatures, computeContent, upsertUserMeta, getOrCreateRecord, recordTweetSample, escapeHtml, parseAiJson, mergeRecord, aiFallbackLabel, userStore, aiResults };\n';
+  'escapeHtml', 'parseAiJson', 'mergeRecord', 'aiFallbackLabel', 'xacPrefs', 'savePrefs']) code += extractFn(fn) + '\n';
+code += 'globalThis.__x = { tweetFeatures, computeContent, upsertUserMeta, getOrCreateRecord, recordTweetSample, escapeHtml, parseAiJson, mergeRecord, aiFallbackLabel, savePrefs, userStore, aiResults };\n';
 eval(code);
 const X = globalThis.__x;
 
@@ -113,6 +117,26 @@ eq(X.aiFallbackLabel('x1'), null, 'fallback-null');
   const merged = X.mergeRecord(mine, theirsRaw);
   eq(merged.o.length, 2, 'merge-union');
   eq(merged.f, 10, 'merge-mine-wins');
+}
+
+// ---- 兴趣包 (v3.8): 默认关, 开启后生效 ----
+{
+  const foodPosts = Array(20).fill('今日のランチ、ラーメンが美味しい。自炊のレシピも公開');
+  eq(feed('foodie1', 'グルメ垢です', foodPosts).badge, null, 'pack-off-by-default');
+  X.savePrefs({ dim: true, packs: { food: true } });
+  eq(feed('foodie1', 'グルメ垢です', foodPosts).badge, '美食/料理', 'pack-on-food');
+  X.savePrefs({ dim: true, packs: {} });
+}
+
+// ---- 告知号创作者 (v2.7.1 回归) ----
+{
+  const h = 'dukilab';
+  X.upsertUserMeta(h, { followersCount: 800, followingCount: 100, description: '告知用アカウント' });
+  const rec = X.getOrCreateRecord(h);
+  rec.bv = true; rec.bn = true; // harvestUser 对含 VRChat/告知用 的 bio 算出的标记
+  const f = X.tweetFeatures({ full_text: '麻雀アセット「○○」をリリースしました。boothリンクはリプライに', entities: { urls: [] } });
+  for (let i = 0; i < 12; i++) { rec.s.push(String(8000 + i)); rec.o.push({ id: String(8000 + i), k: 's', bits: f.bits, len: f.len, sm: f.sm, wm: f.wm }); }
+  eq(X.computeContent(rec).badge, 'VRChat·机关/插件', 'duki-notice-creator');
 }
 
 console.log(`TESTS PASS ${pass} FAIL ${fail}`);
