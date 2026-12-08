@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.6.0
+// @version 3.7.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -72,7 +72,7 @@ const PW = (typeof unsafeWindow !== 'undefined')? unsafeWindow: window;
 
 // ---------- 常量 / 阈值 ----------
 const STORAGE_KEY = 'xac_v2_stats_v1';
-const FEATURE_VER = 3; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
+const FEATURE_VER = 4; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
 const MAX_USERS = 1500;
 const MAX_TWEETS_PER_USER = 70;
 const RT_HIGH = 0.60;
@@ -92,8 +92,8 @@ const LURE_WORDS = ['进群', '加群', '电报群', '主页链接', '点击主�
 const MSG_HOSTS = ['t.me', 'telegram.me', 'line.me', 'bit.ly', 'tinyurl.com', 'linktr.ee', 'discord.gg'];
 // 内容词表 (v2.4, Neon 设计): 强词 1 个即命中; 弱词需一条里凑齐 2 个不同的; 英文词按单词边界匹配
 const TECH_HOSTS = ['github.com', 'gitlab.com', 'arxiv.org', 'huggingface.co', 'zenn.dev', 'qiita.com', 'npmjs.com', 'pypi.org', 'stackoverflow.com', 'kaggle.com', 'cloudflare.com', 'vercel.com'];
-const TECH_STRONG = ['claude', 'chatgpt', 'openai', 'anthropic', 'gemini', 'codex', 'cursor', 'copilot', 'antigravity', 'ollama', 'vllm', 'huggingface', 'mcp', 'rag', 'llm', '生成ai', '生成式ai', 'aiエージェント', 'ai agent', '智能体', '大模型', '微调', 'fine-tuning', 'github', 'gitlab', 'docker', 'kubernetes', 'k8s', 'cloudflare', 'vercel', 'supabase', 'typescript', 'golang', 'rust', 'python', 'nextjs', 'pytorch', 'terraform', 'linux', 'vscode', 'zenn', 'qiita', 'pull request', 'ci/cd', 'graphql', 'postgresql', 'redis', 'sqlite', 'tampermonkey', '油猴', 'デプロイ', 'リファクタリング', 'オープンソース', '开源', '架构', '编译器', '容器化'];
-const TECH_WEAK = ['ai', 'api', 'sdk', 'cli', 'bug', 'debug', 'commit', 'deploy', 'server', 'cloud', 'database', 'sql', 'prompt', 'token', 'agent', 'bot', 'workflow', 'model', 'code', 'script', 'plugin', 'react', 'git', '実装', '開発', 'コード', 'バグ', '検証', '環境構築', '自動化', 'プロンプト', 'エージェント', 'モデル', 'スクリプト', 'プラグイン', 'サーバー', 'データベース', '编程', '代码', '数据库', '部署', '调试', '接口', '框架', '模型', '插件', '脚本', '提示词'];
+const TECH_STRONG = ['claude', 'chatgpt', 'openai', 'anthropic', 'gemini', 'codex', 'cursor', 'copilot', 'antigravity', 'ollama', 'vllm', 'huggingface', 'mcp', 'rag', 'llm', '生成ai', '生成式ai', 'プログラミング', 'aiエージェント', 'ai agent', '智能体', '大模型', '微调', 'fine-tuning', 'github', 'gitlab', 'docker', 'kubernetes', 'k8s', 'cloudflare', 'vercel', 'supabase', 'typescript', 'golang', 'rust', 'python', 'nextjs', 'pytorch', 'terraform', 'linux', 'vscode', 'zenn', 'qiita', 'pull request', 'ci/cd', 'graphql', 'postgresql', 'redis', 'sqlite', 'tampermonkey', '油猴', 'デプロイ', 'リファクタリング', 'オープンソース', '开源', '架构', '编译器', '容器化'];
+const TECH_WEAK = ['ai', 'api', 'sdk', 'cli', 'bug', 'debug', 'commit', 'deploy', 'server', 'cloud', 'database', 'sql', 'prompt', 'token', 'agent', 'bot', 'workflow', 'model', 'code', 'script', 'plugin', 'react', 'git', '実装', '開発', 'コード', 'バグ', '検証', '環境構築', '自動化', 'プロンプト', 'エージェント', 'モデル', 'スクリプト', 'プラグイン', 'サーバー', 'エンジニア', 'データベース', '编程', '代码', '数据库', '部署', '调试', '接口', '框架', '模型', '插件', '脚本', '提示词'];
 const ACG_HOSTS = ['pixiv.net', 'booth.pm', 'skeb.jp', 'store.steampowered.com', 'dlsite.com', 'bilibili.com', 'fanbox.cc', 'twitch.tv', 'nicovideo.jp'];
 const ACG_STRONG = ['原神', 'genshin', '崩壊スターレイル', '崩铁', '星穹铁道', '鸣潮', '绝区零', 'ブルーアーカイブ', '碧蓝档案', 'fgo', 'アークナイツ', '明日方舟', 'ポケモン', 'pokemon', '宝可梦', 'モンハン', '怪物猎人', 'steam', 'nintendo switch', 'ps5', 'playstation', 'xbox', 'hololive', 'にじさんじ', 'nijisanji', 'vtuber', 'pixiv', 'コミケ', '初音ミク', 'ボカロ', 'vocaloid', '番剧', '新番', '追番', '二次元', '聖地巡礼', '圣地巡礼', '同人誌', '同人志', 'フィギュア', '手办', 'ガンプラ', 'acg', 'galgame', 'mmorpg', 'roguelike', '肉鸽', '音ゲー', '音游', 'ソシャゲ', 'ガチャ', '抽卡', '課金', '氪金', '排位赛', '速通', 'rta', '画师', '同人'];
 const ACG_WEAK = ['アニメ', 'anime', '漫画', 'manga', 'ゲーム', 'game', '游戏', '声優', '声优', 'cv', '推し', '配信', '実況', '攻略', '周回', '育成', 'コラボ', '联动', '作画', '立绘', 'コスプレ', 'cosplay', 'cos', '劇場版', 'bgm', 'ost', 'dlc', 'mod', 'boss', 'pvp', 'pve', 'rpg', 'fps', 'イラスト'];
@@ -239,29 +239,63 @@ if (typeof k === 'string' && v && typeof v === 'object') userStore.set(k.toLower
 try {
 if (parseInt(localStorage.getItem('xac_feat_ver') || '0', 10) !== FEATURE_VER) {
 for (const rec of userStore.values()) { rec.s = []; rec.p = []; rec.q = []; rec.r = []; rec.o = []; rec.bt = false; rec.ba = false; rec.bv = false; rec.bd = false; rec.bn = false; rec.bpe = false; rec.bph = false; rec.bfi = false; rec.bsp = false; rec.rb = {}; }
-let lim = MAX_USERS, saved = false;
-while (lim >= 50 && !saved) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeStore(lim))); saved = true; } catch (_) { lim = Math.floor(lim / 2); } }
-if (saved) localStorage.setItem('xac_feat_ver', String(FEATURE_VER)); // 数据落盘成功后才写版本号, 防写失败后旧样本永久残留
+for (const k of userStore.keys()) markDirty(k);
+if (saveNow()) localStorage.setItem('xac_feat_ver', String(FEATURE_VER)); // 数据落盘成功后才写版本号, 防写失败后旧样本永久残留
 }
 } catch (_) {}
 
-function serializeStore(limit) {
-return Array.from(userStore.entries()).slice(-limit).map(([k, v]) => [k, {
+function serializeRecordValue(v) {
+return {
 f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined, bn: v.bn || undefined, bpe: v.bpe || undefined, bph: v.bph || undefined, bfi: v.bfi || undefined, bsp: v.bsp || undefined, rb: (v.rb && Object.keys(v.rb).length)? v.rb: undefined,
 o: v.o.map((it) => it.k + it.id + ((it.bits || it.len || it.sm || it.wm)? `:${it.bits || 0}:${it.len || 0}:${it.sm || 0}:${it.wm || 0}`: '')),
-}]);
+};
+}
+function serializeStore(limit) {
+return Array.from(userStore.entries()).slice(-limit).map(([k, v]) => [k, serializeRecordValue(v)]);
+}
+// 跨标签页合并落盘: 只改本页动过的用户, 其余用户保留存储里的最新版 (含别的标签页刚攒的); 动过的用户与存储版按推文 ID 合并样本
+const dirtyUsers = new Set();
+function markDirty(key) { dirtyUsers.add(key); }
+function mergeRecord(mine, theirsRaw) {
+const theirs = normalizeRecord(theirsRaw);
+const byId = new Map();
+for (const it of theirs.o) byId.set(it.id, it);
+for (const it of mine.o) byId.set(it.id, it);
+let merged = Array.from(byId.values()).sort((a, b) => cmpTweetId(a.id, b.id));
+if (merged.length > MAX_TWEETS_PER_USER) merged = merged.slice(-MAX_TWEETS_PER_USER);
+const out = { ...theirs, ...mine, o: merged, s: [], p: [], q: [], r: [] };
+for (const kk of ['f', 'fr', 'fb', 'fg', 'ca', 'sc']) if (out[kk] == null && theirs[kk] != null) out[kk] = theirs[kk];
+for (const it of merged) out[it.k].push(it.id);
+return out;
+}
+function saveNow() {
+if (!dirtyUsers.size) return true;
+let storedArr = [];
+try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { const pp = JSON.parse(raw); if (Array.isArray(pp)) storedArr = pp; } } catch (_) {}
+const byKey = new Map(storedArr.filter((e) => Array.isArray(e) && typeof e[0] === 'string'));
+for (const key of dirtyUsers) {
+const rec = userStore.get(key);
+if (!rec) { byKey.delete(key); continue; }
+const existing = byKey.get(key);
+const finalRec = existing? mergeRecord(rec, existing[1]): rec;
+byKey.delete(key);
+byKey.set(key, serializeRecordValue(finalRec));
+}
+dirtyUsers.clear();
+let arr = Array.from(byKey.entries());
+if (arr.length > MAX_USERS) arr = arr.slice(-MAX_USERS);
+for (let lim = arr.length; lim >= 200; lim = Math.floor(lim / 2)) {
+try { localStorage.setItem(STORAGE_KEY, JSON.stringify(arr.slice(-lim))); return true; } catch (_) {}
+}
+try { localStorage.setItem(STORAGE_KEY, JSON.stringify(arr.slice(-50))); return true; } catch (_) { return false; }
 }
 let saveTimer = null;
 function scheduleSave() {
 if (saveTimer) return;
-saveTimer = setTimeout(() => {
-saveTimer = null;
-// 存不下(QuotaExceeded)时逐级减半人数重试, 不静默全丢
-for (let limit = MAX_USERS; limit >= 200; limit = Math.floor(limit / 2)) {
-try { localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeStore(limit))); return;} catch (_) {}
+saveTimer = setTimeout(() => { saveTimer = null; saveNow(); }, 2000);
 }
-}, 2000);
-}
+try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); }); } catch (_) {}
+try { window.addEventListener('pagehide', () => saveNow()); } catch (_) {}
 
 function getOrCreateRecord(screenName) {
 const key = screenName.toLowerCase();
@@ -291,18 +325,33 @@ if (typeof meta.bioPet === 'boolean') rec.bpe = meta.bioPet;
 if (typeof meta.bioPhoto === 'boolean') rec.bph = meta.bioPhoto;
 if (typeof meta.bioFin === 'boolean') rec.bfi = meta.bioFin;
 if (typeof meta.bioSport === 'boolean') rec.bsp = meta.bioSport;
+rec.rev = (rec.rev || 0) + 1;
+markDirty(screenName.toLowerCase());
 scheduleSave();
 }
 
+function cmpTweetId(a, b) { // Snowflake ID: 先比长度再字典序即时间序
+if (a.length !== b.length) return a.length - b.length;
+return a < b? -1: a > b? 1: 0;
+}
 function recordTweetSample(screenName, rawTweetId, kind, feats) {
-const shortId = String(rawTweetId).slice(-12);
-if (!shortId) return;
+const id = String(rawTweetId);
+if (!id) return;
 const rec = getOrCreateRecord(screenName);
-if (rec.s.includes(shortId) || rec.p.includes(shortId) || rec.q.includes(shortId) || rec.r.includes(shortId)) return;
-rec[kind].push(shortId);
-rec.o.push({ id: shortId, k: kind, bits: feats?.bits || 0, len: feats?.len || 0, sm: feats?.sm || 0, wm: feats?.wm || 0});
-while (rec.o.length > MAX_TWEETS_PER_USER) {
-const oldest = rec.o.shift();
+if (rec.s.includes(id) || rec.p.includes(id) || rec.q.includes(id) || rec.r.includes(id)) return;
+if (rec.o.length >= MAX_TWEETS_PER_USER) { // 窗口满且新帖比窗口最旧还旧: 收了只会挤掉更新的, 跳过
+let minId = rec.o[0].id;
+for (const it of rec.o) if (cmpTweetId(it.id, minId) < 0) minId = it.id;
+if (cmpTweetId(id, minId) < 0) return;
+}
+rec[kind].push(id);
+rec.o.push({ id, k: kind, bits: feats?.bits || 0, len: feats?.len || 0, sm: feats?.sm || 0, wm: feats?.wm || 0});
+rec.rev = (rec.rev || 0) + 1;
+markDirty(screenName.toLowerCase());
+while (rec.o.length > MAX_TWEETS_PER_USER) { // 淘汰 ID 最小 (最早) 的, 保住最新帖
+let minIdx = 0;
+for (let i = 1; i < rec.o.length; i++) if (cmpTweetId(rec.o[i].id, rec.o[minIdx].id) < 0) minIdx = i;
+const [oldest] = rec.o.splice(minIdx, 1);
 const arrRef = oldest && rec[oldest.k];
 if (Array.isArray(arrRef)) {
 const idx = arrRef.indexOf(oldest.id);
@@ -313,6 +362,18 @@ scheduleSave();
 }
 
 // ---------- 内容特征提取（收割当场算，不存原文） ----------
+function catBits(lower, text, techDomain, acgDomain, vrcDomain, djDomain) {
+let bits = 0;
+if (techDomain || wordIn(TECH_STRONG_C, lower) || countDistinctWords(TECH_WEAK_C, lower) >= 2 || /`[^`\n]{2,60}`/.test(text)) bits |= 32; // 反引号要成对 (代码片段), 单个是日文颜文字的一部分
+if (acgDomain || wordIn(ACG_STRONG_C, lower) || countDistinctWords(ACG_WEAK_C, lower) >= 2) bits |= 64;
+if (vrcDomain || wordIn(VRC_STRONG_C, lower) || (countDistinctWords(VRC_WEAK_C, lower) >= 2 && wordIn(VRC_CORE_C, lower))) bits |= 128;
+if (djDomain || wordIn(DJ_STRONG_C, lower) || countDistinctWords(DJ_WEAK_C, lower) >= 2) bits |= 256;
+if (wordIn(PET_STRONG_C, lower) || countDistinctWords(PET_WEAK_C, lower) >= 2) bits |= 512;
+if (wordIn(PHOTO_STRONG_C, lower) || countDistinctWords(PHOTO_WEAK_C, lower) >= 2) bits |= 1024;
+if (wordIn(FIN_STRONG_C, lower) || countDistinctWords(FIN_WEAK_C, lower) >= 2) bits |= 2048;
+if (wordIn(SPORT_STRONG_C, lower) || countDistinctWords(SPORT_WEAK_C, lower) >= 2) bits |= 4096;
+return bits;
+}
 function tweetFeatures(legacy) {
 const text = typeof legacy.full_text === 'string'? legacy.full_text: '';
 const lower = text.toLowerCase();
@@ -335,21 +396,17 @@ if (ACG_HOSTS.some((h) => host === h || host.endsWith('.' + h))) acgDomain = tru
 if (hasExt) bits |= 4;
 if (LURE_WORDS.some((w) => lower.includes(w))) bits |= 8;
 if (hasMsg) bits |= 16;
-if (techDomain || wordIn(TECH_STRONG_C, lower) || countDistinctWords(TECH_WEAK_C, lower) >= 2 || text.includes('`')) bits |= 32;
-if (acgDomain || wordIn(ACG_STRONG_C, lower) || countDistinctWords(ACG_WEAK_C, lower) >= 2) bits |= 64;
 // VRChat 位 128 / DJ 位 256: 域名强信号在 urls 循环里单独记
 let vrcDomain = false, djDomain = false;
 for (const u of urls) {
 const host = (u?.expanded_url || '').toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
 if (host === 'vrc.group' || host === 'vrchat.com' || host.endsWith('.vrchat.com')) vrcDomain = true;
-if (host === 'mixcloud.com' || host === 'soundcloud.com' || host.endsWith('.mixcloud.com')) djDomain = true;
+if (host === 'mixcloud.com' || host === 'soundcloud.com' || host.endsWith('.mixcloud.com') || host.endsWith('.soundcloud.com')) djDomain = true;
 }
-if (vrcDomain || wordIn(VRC_STRONG_C, lower) || (countDistinctWords(VRC_WEAK_C, lower) >= 2 && wordIn(VRC_CORE_C, lower))) bits |= 128;
-if (djDomain || wordIn(DJ_STRONG_C, lower) || countDistinctWords(DJ_WEAK_C, lower) >= 2) bits |= 256;
-if (wordIn(PET_STRONG_C, lower) || countDistinctWords(PET_WEAK_C, lower) >= 2) bits |= 512;
-if (wordIn(PHOTO_STRONG_C, lower) || countDistinctWords(PHOTO_WEAK_C, lower) >= 2) bits |= 1024;
-if (wordIn(FIN_STRONG_C, lower) || countDistinctWords(FIN_WEAK_C, lower) >= 2) bits |= 2048;
-if (wordIn(SPORT_STRONG_C, lower) || countDistinctWords(SPORT_WEAK_C, lower) >= 2) bits |= 4096;
+bits |= catBits(lower, text, techDomain, acgDomain, vrcDomain, djDomain);
+// hashtags 是作者亲手贴的标签, 同规则再算一遍 (无域名加成)
+const tagLower = Array.isArray(legacy.entities?.hashtags)? legacy.entities.hashtags.map((h) => h?.text || '').join(' ').toLowerCase(): '';
+if (tagLower) bits |= catBits(tagLower, tagLower, false, false, false, false);
 const len = text.replace(/https?:\/\/\S+/g, '').replace(/@\w+/g, '').trim().length;
 // 子角色命中掩码: 强命中 sm / 弱凑对 wm; 只有消费动词没有创作动词时, 创作者角色的弱命中作废
 let sm = 0, wm = 0;
@@ -579,6 +636,14 @@ if (r >= 10) return '#16a34a';
 return 'hsl(215,12%,46%)';
 }
 
+function cachedCompute(kind, rec, fn) {
+const rev = rec.rev || 0;
+const slot = kind === 's'? '_memoS': '_memoC';
+if (rec[slot] && rec[slot].rev === rev) return rec[slot].val;
+const val = fn(rec);
+rec[slot] = { rev, val };
+return val;
+}
 function computeStyle(rec) {
 const n = rec.s.length + rec.p.length + rec.q.length + rec.r.length;
 if (n === 0) return null;
@@ -675,10 +740,24 @@ const cands = [
 ['财经/投资', tier(fin, rec.bfi)],
 ['体育/运动', spoTier],
 ].filter((c) => c[0]);
-const hitBadge = cands.find((c) => c[1] === 'badge');
-const hitTend = cands.find((c) => c[1] === 'tendency');
-if (hitBadge) badge = hitBadge[0];
-else if (hitTend) tendency = hitTend[0];
+// 泛类目之间按命中率竞争 (不再是固定优先级先到先得); 特化类 (VRChat/DJ) 保持优先
+const genStats = { '技术/开发': tech, 'ACG/游戏': acg, '宠物/萌宠': pet, '摄影/影像': pho, '财经/投资': fin, '体育/运动': spo };
+const pickBest = (want) => {
+let best = null;
+for (const [name, t] of cands) {
+if (!name || name === specName || t !== want) continue;
+const h = genStats[name] || 0;
+const rate = m > 0? h / m: 0;
+if (!best || rate > best.rate || (rate === best.rate && h > best.h)) best = { name, rate, h };
+}
+return best;
+};
+if (specTier === 'badge' && specName) badge = specName;
+else { const b = pickBest('badge'); if (b) badge = b.name; }
+if (!badge) {
+if (specTier === 'tendency' && specName) tendency = specName;
+else { const t2 = pickBest('tendency'); if (t2) tendency = t2.name; }
+}
 if (!badge || badge !== specName) badge2 = null;
 }
 if (!badge &&!tendency && m >= 25 && n > 0 && rec.s.length / n >= 0.6 && ext / m <= 0.1) tendency = '日常/随记';
@@ -780,6 +859,10 @@ return label;
 }
 function saveAiResult(key, res) {
 aiResults.set(key, res);
+if (aiResults.size > 300) { // 结果池上限, 淘汰最旧的
+const sorted = Array.from(aiResults.entries()).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
+for (let i = 0; i < sorted.length - 300; i++) aiResults.delete(sorted[i][0]);
+}
 try {
 const obj = {};
 for (const [k, v] of aiResults) obj[k] = v;
@@ -836,7 +919,8 @@ card.innerHTML = '<div style="font-size:15px;font-weight:700;">✦ AI 印象摘�
 + `<label style="${label}">模型</label><select id="xac-set-model" style="${input}"></select><input id="xac-set-model-custom" placeholder="输入自定义模型名" style="${input};margin-top:6px;display:none;">`
 + `<div id="xac-set-hint" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
 + '<div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">'
-+ '<button id="xac-set-clear" style="padding:6px 12px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + sub + ';cursor:pointer;">清除配置</button>'
+ + '<button id="xac-set-clear" style="padding:6px 12px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + sub + ';cursor:pointer;">清除配置</button>'
++ '<button id="xac-set-test" style="padding:6px 12px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + fg + ';cursor:pointer;">测试连接</button>'
 + '<button id="xac-set-cancel" style="padding:6px 14px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + fg + ';cursor:pointer;">取消</button>'
 + '<button id="xac-set-save" style="padding:6px 16px;border-radius:999px;border:none;background:#2563eb;color:#fff;cursor:pointer;font-weight:600;">保存</button></div>';
 overlay.appendChild(card);
@@ -883,6 +967,21 @@ function close() { overlay.remove(); }
 overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
 card.querySelector('#xac-set-cancel').onclick = close;
 card.querySelector('#xac-set-clear').onclick = () => { try { GM_setValue('xac_ai_cfg', 'null'); } catch (_) {} close(); scheduleRender(); };
+card.querySelector('#xac-set-test').onclick = async () => {
+const key = keyIn.value.trim();
+if (!key) { hint.textContent = '⚠ 先填 API Key 才能测试'; hint.style.color = '#dc2626'; return; }
+hint.style.color = '';
+hint.textContent = '测试中… (用当前服务商/Key/模型发一条小请求)';
+try {
+const out = await callAi({ provider: sel.value, apiKey: key, model: chosenModelNow() }, { name: '连接测试', bio: '', texts: ['今天天气不错, 出门散步了', '新しいプラグインを公開しました', 'our cat is so cute'] }, 'test');
+const parsed = parseAiJson(out);
+hint.textContent = parsed? '✓ 连接成功, 模型返回正常' + (parsed.primary? ' (示例判定: ' + parsed.primary + ')': ''): '△ 连通了, 但模型返回内容不合格式, 换个模型试试';
+hint.style.color = parsed? '#16a34a': '#d97706';
+} catch (e) {
+hint.textContent = '✗ 测试失败: ' + e.message + (e.status? ' (HTTP ' + e.status + ')': '');
+hint.style.color = '#dc2626';
+}
+};
 card.querySelector('#xac-set-save').onclick = () => {
 stash();
 const entry = draftPer[sel.value] || {};
@@ -971,7 +1070,7 @@ const key = handle.toLowerCase();
 const cache = textCache.get(key);
 const recForHint = userStore.get(key);
 if (cache && recForHint) {
-const cc = computeContent(recForHint);
+const cc = cachedCompute('c', recForHint, computeContent);
 if (cc.roles && cc.roles.length) cache.hint = '候选子角色 ' + cc.roles.map((r) => r.name).join('、');
 else if (cc.badge) cache.hint = '本地分类 ' + cc.badge;
 }
@@ -994,6 +1093,7 @@ await new Promise((r) => setTimeout(r, attempt === 0? 2500: 6000)); // 服务商
 }
 res.model = AI_PROVIDERS[cfg.provider].label + '/' + cfg.model;
 res.ts = Date.now();
+res.sampleN = sampleTotal(key);
 saveAiResult(key, res);
 } catch (e) {
 let extra = '';
@@ -1026,8 +1126,9 @@ if (0.299 * r + 0.587 * g + 0.114 * b <= 160) name = b > r + 8? 'dim': 'dark';
 return XAC_THEMES[name];
 }
 const SPARKLE_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="flex:none;"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>';
+let XAC_T = null;
 function tagSpan(text, kind) {
-const T = xacTokens();
+const T = XAC_T || xacTokens();
 const pal = kind === 'alert'? [T.alertBg, T.alertTx]: kind === 'pos'? [T.posBg, T.posTx]: kind === 'ai'? [T.aiBg, T.aiTx]: [T.chipBg, T.chipTx];
 const s = document.createElement('span');
 s.style.cssText = 'display:inline-flex;align-items:center;gap:4px;height:20px;box-sizing:border-box;border:1px solid transparent;padding:0 7px;margin:0 4px 2px 0;border-radius:6px;font-variant-numeric:tabular-nums;'
@@ -1180,7 +1281,7 @@ if (!handle) return;
 const key = handle.toLowerCase();
 const rec = userStore.get(key);
 if (rec) {
-av.dataset.tooltip = buildTooltip(handle, rec, computeStyle(rec), computeContent(rec));
+av.dataset.tooltip = buildTooltip(handle, rec, cachedCompute('s', rec, computeStyle), cachedCompute('c', rec, computeContent));
 bindTooltip(av);
 }
 const lit = rec && key!== selfName && rec.fb === true;
@@ -1221,6 +1322,7 @@ delete el.dataset.xacPrevOpacity;
 
 function renderBadges() {
 if (userStore.size === 0) { renderProfilePanel(null); return;}
+XAC_T = xacTokens(); // 一次渲染只取一次主题色, tagSpan 复用 (原来每个标签都重算一次)
 const selfName = getSelfScreenName();
 const noDimPage = /\/status\/\d+/.test(location.pathname); // 帖子详情/回复串页不调暗
 renderAvatarRings(selfName);
@@ -1238,8 +1340,8 @@ if (!rec) { removeContainer(t.host); setDim(t.dimCard, false); continue;}
 const isSelf = selfName === key;
 const hasFF = typeof rec.f === 'number' && typeof rec.fr === 'number';
 const ffRatio = hasFF? (rec.fr === 0? (rec.f === 0? 0: 999): rec.f / rec.fr): null;
-const style = computeStyle(rec);
-const content = computeContent(rec);
+const style = cachedCompute('s', rec, computeStyle);
+const content = cachedCompute('c', rec, computeContent);
 const ai = ageInfo(rec);
 const isMass = hasFF && rec.fr >= MASS_FOLLOW_THRESHOLD && ffRatio < MASS_FOLLOW_FF;
 const isNew = ai && ai.ageDays <= NEW_ACCOUNT_DAYS;
@@ -1296,6 +1398,7 @@ for (const [txt, kind] of extras.slice(0, content.badge? 1: 2)) container.append
 const fbLabel = !content.badge? aiFallbackLabel(key): null;
 if (fbLabel) container.appendChild(tagSpan(fbLabel, 'aifb')); // 只有本地没标签时才借 AI 标签; 有本地标签时不再挂 ✦ 摘要标记
 }
+XAC_T = null;
 // 清理孤儿 chip
 document.querySelectorAll('.xac-container').forEach((el) => {
 const owner = containerOwners.get(el);
@@ -1364,8 +1467,8 @@ const old = document.getElementById(PANEL_ID);
 if (!handle) { if (old) old.remove(); lastPanelHtml = ''; return;}
 const rec = userStore.get(handle.toLowerCase());
 if (!rec) { if (old) old.remove(); lastPanelHtml = ''; return;}
-const style = computeStyle(rec);
-const content = computeContent(rec);
+const style = cachedCompute('s', rec, computeStyle);
+const content = cachedCompute('c', rec, computeContent);
 const ai = ageInfo(rec);
 const hasFF = typeof rec.f === 'number' && typeof rec.fr === 'number';
 const ffTxt = hasFF? formatFF(rec.f, rec.fr): '-';
@@ -1402,6 +1505,7 @@ const aiSection = `<div style="border-top:1px solid ${T.border};margin-top:14px;
 ? `<div style="font-size:14px;font-weight:700;line-height:1.45;margin-top:8px;">${escapeHtml(aiResP.summary)}</div>`
 + `<div style="font-size:13px;color:${T.sub};margin-top:8px;">推测领域: ${escapeHtml(aiResP.primary)}${aiResP.secondary && aiResP.secondary.length? ' · ' + escapeHtml(aiResP.secondary.join('、')): ''}</div>`
 + (aiResP.reason? `<div style="border-left:2px solid ${T.border};padding-left:10px;color:${T.sub};font-size:13px;line-height:1.5;margin-top:10px;">依据: ${escapeHtml(aiResP.reason)}</div>`: '')
+ + (() => { const ageD = aiResP.ts? Math.floor((Date.now() - aiResP.ts) / 86400000): 0; const grew = sampleN - (aiResP.sampleN || 0); return (ageD >= 14 || grew >= 20)? `<div style="font-size:12px;color:${T.aiTx};margin-top:6px;">这份摘要${ageD >= 14? `已生成 ${ageD} 天`: ''}${grew >= 20? `, 期间新增样本 ${grew} 条`: ''}, 建议点「重新生成」刷新</div>`: ''; })()
 + `<div style="font-size:12px;color:${T.sub};margin-top:10px;">由 AI 基于近期公开内容推测, 仅供参考</div>`
 : `<div style="font-size:12px;color:${T.sub};margin-top:4px;">尚未生成 AI 摘要</div>`)
 + `</div>`;
