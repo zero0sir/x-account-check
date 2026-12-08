@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.5.2
+// @version 3.6.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -72,7 +72,7 @@ const PW = (typeof unsafeWindow !== 'undefined')? unsafeWindow: window;
 
 // ---------- 常量 / 阈值 ----------
 const STORAGE_KEY = 'xac_v2_stats_v1';
-const FEATURE_VER = 2; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
+const FEATURE_VER = 3; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
 const MAX_USERS = 1500;
 const MAX_TWEETS_PER_USER = 70;
 const RT_HIGH = 0.60;
@@ -150,26 +150,26 @@ const VRC_ROLES = [
 strong: ['アバター制作', '衣装制作', '3dモデラー', '3dモデル制作', '自作アバター', '建模师', '模型作者', '服装制作', 'avatar creator', 'アバター作者', '衣装作者', 'モデラー', 'アバター制作者'],
 weak: ['blender', 'substance', 'zbrush', 'marvelous', 'fbx', 'シェイプキー', 'ポリゴン', 'リグ', '素体', 'wip', '3d模型', 'モデリング', 'テクスチャ'] },
 { id: 'world', name: '世界作者',
-strong: ['ワールド制作', 'ワールド作者', 'ワールド公開', 'world creator', '世界作者', '地图制作', '场景制作', '自作ワールド', 'ワールド作った', 'ワールドを公開', 'ワールド制作者'],
-weak: ['unity', 'bakery', 'lightmap', 'ライティング', 'occlusion', 'community labs', 'ワールド制作中', 'udon', '烘焙', '场景搭建', 'ライトベイク'] },
+strong: ['ワールド制作', 'ワールド作者', 'ワールド公開', 'world creator', '世界作者', '自作ワールド', 'ワールド作った', 'ワールドを公開', 'ワールド制作者'],
+weak: ['unity', 'bakery', 'lightmap', 'ライティング', 'occlusion', 'community labs', 'ワールド制作中', 'udon', '烘焙', '场景搭建', '地图制作', '场景制作', 'ライトベイク'] },
 { id: 'gimmick', name: '机关/插件',
-strong: ['ギミック制作', 'udon制作', 'u#開発', 'ツール制作', 'シェーダー制作', '插件作者', '机关制作', '工具开发', 'gimmick creator', 'ギミック作りました', 'ギミック公開', 'udonsharp', 'ギミック作者'],
-weak: ['udon', 'u#', 'hlsl', 'shader', 'osc', 'vrcfury', 'unitypackage', 'github', '脚本', '插件', 'シェーダー', 'ギミック', 'アセット'] },
+strong: ['ギミック制作', 'udon制作', 'u#開発', 'シェーダー制作', '机关制作', 'gimmick creator', 'ギミック作りました', 'ギミック公開', 'udonsharp', 'ギミック作者'],
+weak: ['udon', 'u#', 'hlsl', 'shader', 'osc', 'vrcfury', 'unitypackage', 'github', '脚本', '插件', 'シェーダー', 'ギミック', 'アセット', 'ツール制作', '工具开发', '插件作者'] },
 { id: 'booth', name: 'Booth创作者',
-strong: ['boothショップ', 'booth運営', 'booth出店', 'booth店主', 'booth作者', 'booth创作者', '販売開始', '新作リリース', '上架booth', 'boothにて販売', 'boothで販売', 'booth販売中'],
-weak: ['booth', '販売中', 'セール', '出品', 'ショップ', 'store', '配布', '贩卖', '商店', 'テクスチャ販売', '小物販売', '販売'] },
+strong: ['boothショップ', 'booth運営', 'booth出店', 'booth店主', 'booth作者', 'booth创作者', '上架booth', 'boothにて販売', 'boothで販売', 'booth販売中'],
+weak: ['booth', '販売中', 'セール', '販売開始', '新作リリース', '出品', 'ショップ', 'store', '配布', '贩卖', '商店', 'テクスチャ販売', '小物販売', '販売'] },
 { id: 'explorer', name: '资讯/介绍',
 strong: ['ワールド紹介', 'vrcワールド紹介', 'ワールド巡り', '世界介绍', '地图推荐', 'world explorer', 'world reviewer', 'ワールドレビュー', 'おすすめワールド紹介', 'ワールド紹介アカウント', 'イベントまとめ', '情報まとめ', 'まとめアカウント', 'vrchatニュース', 'vrcニュース', 'ニュースまとめ', '活动汇总', '情报站', '新作紹介', 'アップデート情報', '版本更新', '更新情報', '资讯站', 'イベント情報'],
 weak: ['おすすめワールド', 'ワールドまとめ', '風景紹介', '每日世界', '探图', 'world hopping', '絶景', '景色が綺麗', 'ワールド巡り', 'ニュース', 'まとめ', '新作', 'セール情報', 'アップデート', '情报', '资讯', '速報'] },
 { id: 'host', name: '活动主催',
-strong: ['イベント主催', '主催イベント', '集会主催', 'クラブ運営', 'バー主催', '活动主催', '活动主办', '活动策划', 'event organizer', '主催者', '主催してます', '主催しています', 'イベントを主催'],
-weak: ['運営', 'スタッフ', 'キャスト', 'タイムテーブル', '開催', '企画', 'インスタンス主', '接待', '场控', 'staff', 'host', '主催'] },
+strong: ['イベント主催', '主催イベント', '集会主催', 'クラブ運営', 'バー主催', '活动主催', '活动主办', 'event organizer', '主催者', '主催してます', '主催しています', 'イベントを主催'],
+weak: ['運営', 'スタッフ', 'キャスト', '活动策划', 'タイムテーブル', '開催', '企画', 'インスタンス主', '接待', '场控', 'staff', 'host', '主催'] },
 { id: 'djvj', name: 'DJ/VJ',
 strong: ['vrdj', 'vrchat dj', 'vrc dj', 'vrvj', '仮想dj', 'dj出演', '出演します'],
 weak: ['dj', 'vj', 'b2b', 'タイムテーブル', '出演', 'セットリスト', 'rekordbox', 'traktor', 'mix', '演出', 'live'] },
 { id: 'photo', name: '摄影',
-strong: ['vrc摄影', 'vrchat写真', '仮想カメラマン', 'vrcカメラマン', 'virtual photographer', 'vrc photography', '写真垢'],
-weak: ['ポートレート', '撮影依頼', '被写体', '构图', '调色', 'lightroom', 'レンズ', 'シャッター', 'photo', '撮影', '写真'] },
+strong: ['vrc摄影', 'vrchat写真', '仮想カメラマン', 'vrcカメラマン', 'virtual photographer', 'vrc photography'],
+weak: ['ポートレート', '撮影依頼', '被写体', '写真垢', '构图', '调色', 'lightroom', 'レンズ', 'シャッター', 'photo', '撮影', '写真'] },
 ];
 for (const r of VRC_ROLES) { r.strongC = compileWords(r.strong); r.weakC = compileWords(r.weak); }
 const CREATOR_ROLE_IDS = new Set(['model', 'world', 'gimmick', 'booth']);
@@ -238,9 +238,10 @@ if (typeof k === 'string' && v && typeof v === 'object') userStore.set(k.toLower
 // 规则升级时作废旧样本特征: 样本特征是收割当场按当时规则算的, 不作废就永远用旧口径 (用户资料保留, 样本重新攒)
 try {
 if (parseInt(localStorage.getItem('xac_feat_ver') || '0', 10) !== FEATURE_VER) {
-for (const rec of userStore.values()) { rec.s = []; rec.p = []; rec.q = []; rec.r = []; rec.o = []; }
-localStorage.setItem('xac_feat_ver', String(FEATURE_VER));
-localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeStore(MAX_USERS)));
+for (const rec of userStore.values()) { rec.s = []; rec.p = []; rec.q = []; rec.r = []; rec.o = []; rec.bt = false; rec.ba = false; rec.bv = false; rec.bd = false; rec.bn = false; rec.bpe = false; rec.bph = false; rec.bfi = false; rec.bsp = false; rec.rb = {}; }
+let lim = MAX_USERS, saved = false;
+while (lim >= 50 && !saved) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeStore(lim))); saved = true; } catch (_) { lim = Math.floor(lim / 2); } }
+if (saved) localStorage.setItem('xac_feat_ver', String(FEATURE_VER)); // 数据落盘成功后才写版本号, 防写失败后旧样本永久残留
 }
 } catch (_) {}
 
@@ -491,8 +492,10 @@ const isRT = Boolean(legacy.retweeted_status_result || legacy.retweeted_status_i
 const isQuote =!isRT && Boolean(legacy.is_quote_status || tweetNode.quoted_status_result);
 const isReply =!isRT &&!isQuote && Boolean(legacy.in_reply_to_status_id_str || legacy.in_reply_to_user_id_str);
 const kind = isRT? 'r': isQuote? 'q': isReply? 'p': 's';
-recordTweetSample(authorName, tweetId, kind, tweetFeatures(legacy));
-if (kind !== 'r') cacheTweetText(authorName, legacy.full_text);
+const ntText = tweetNode.note_tweet?.note_tweet_results?.result?.text; // 长推文全文在 note_tweet 里, legacy.full_text 是截断版
+const fullLegacy = typeof ntText === 'string' && ntText.length > legacy.full_text.length? { ...legacy, full_text: ntText }: legacy;
+recordTweetSample(authorName, tweetId, kind, tweetFeatures(fullLegacy));
+if (kind !== 'r') cacheTweetText(authorName, fullLegacy.full_text);
 }
 
 if (Array.isArray(node)) {
@@ -637,7 +640,7 @@ return null;
 };
 const vrcT = tier(vrc, rec.bv), djT = tier(dj, rec.bd);
 // 第二层子角色打分: bio 强=4 / 弱=1.5, 帖子强命中=2 / 弱凑对=0.5 (帖子贡献封顶 6); >=4 贴标签 (bio 强命中单独即可), >=3 给倾向
-const gateOpen = Boolean(vrcT || djT || rec.bv || rec.bd || (rec.rb && Object.keys(rec.rb).length) || rec.o.some((it) => (it.k === 's' || it.k === 'q') && it.sm));
+const gateOpen = Boolean(vrcT || djT || rec.bv || rec.bd || rec.o.some((it) => (it.k === 's' || it.k === 'q') && (it.bits & 384))); // v3.6: 角色门必须有真实 VRC/DJ 内容信号, 只靠角色词 (写真垢/插件作者等通用词) 不开门
 if (gateOpen) {
 roles = VRC_ROLES.map((role, i) => {
 let sc = rec.rb?.[role.id] === 2? 4: rec.rb?.[role.id] === 1? 1.5: 0;
@@ -766,6 +769,7 @@ try {
 const savedAi = GM_getValue('xac_ai_results', '');
 if (savedAi) { const obj = JSON.parse(savedAi); for (const k in obj) aiResults.set(k, obj[k]); }
 } catch (_) {}
+function escapeHtml(t) { return String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function aiFallbackLabel(key) {
 const res = aiResults.get(key);
 if (!res) return null;
@@ -798,7 +802,7 @@ let raw = null;
 try { raw = JSON.parse(GM_getValue('xac_ai_cfg', 'null')); } catch (_) {}
 if (!raw || typeof raw !== 'object') return { provider: 'deepseek', per: {} };
 if (raw.v === 2 && raw.per) return { provider: raw.provider in AI_PROVIDERS? raw.provider: 'deepseek', per: raw.per };
-if (raw.provider && raw.apiKey) { const per = {}; per[raw.provider] = { apiKey: raw.apiKey, model: raw.model || '' }; return { provider: raw.provider, per }; }
+if (raw.provider && raw.provider in AI_PROVIDERS && raw.apiKey) { const per = {}; per[raw.provider] = { apiKey: raw.apiKey, model: raw.model || '' }; return { provider: raw.provider, per }; }
 return { provider: 'deepseek', per: {} };
 }
 function aiConfig() {
@@ -860,8 +864,9 @@ modelSel.innerHTML = presets.map((m) => `<option value="${m}">${m}</option>`).jo
 const entryModel = (draftPer[sel.value] || {}).model || '';
 if (!keepModel) { modelSel.value = pv.defModel; modelCustom.style.display = 'none'; modelCustom.value = ''; }
 else if (entryModel && !presets.includes(entryModel)) { modelSel.value = '__custom'; modelCustom.style.display = ''; modelCustom.value = entryModel; }
-else if (entryModel) modelSel.value = entryModel;
-else { modelSel.value = pv.defModel; modelCustom.style.display = 'none'; }
+else if (entryModel) { modelSel.value = entryModel; modelCustom.style.display = 'none'; modelCustom.value = ''; }
+else { modelSel.value = pv.defModel; modelCustom.style.display = 'none'; modelCustom.value = ''; }
+hint.style.color = '';
 hint.textContent = '默认模型: ' + pv.defModel + ' (可改成你账号可用的其他模型)';
 const kh = KEY_HELP[sel.value];
 keyHelp.innerHTML = '去哪拿 Key: <a href="' + kh.url + '" target="_blank" rel="noopener" style="color:#2563eb;">' + kh.url.replace('https://', '') + '</a><br>' + kh.text;
@@ -870,8 +875,8 @@ sel.value = allCfg.provider in AI_PROVIDERS? allCfg.provider: 'deepseek';
 keyIn.value = (draftPer[sel.value] || {}).apiKey || '';
 syncProvider(true);
 let prevProv = sel.value;
-function chosenModelNow() { return modelSel.value === '__custom'? (modelCustom.value.trim() || AI_PROVIDERS[sel.value].defModel): modelSel.value; }
-function stash() { const k = keyIn.value.trim(); const m = chosenModelNow(); if (k || m) draftPer[prevProv] = { apiKey: k, model: m }; }
+function chosenModelNow() { return modelSel.value === '__custom'? (modelCustom.value.trim() || AI_PROVIDERS[prevProv].defModel): modelSel.value; }
+function stash() { const k = keyIn.value.trim(); if (!k) { delete draftPer[prevProv]; return; } draftPer[prevProv] = { apiKey: k, model: chosenModelNow() }; }
 sel.onchange = () => { stash(); prevProv = sel.value; keyIn.value = (draftPer[sel.value] || {}).apiKey || ''; syncProvider(true); };
 modelSel.onchange = () => { modelCustom.style.display = modelSel.value === '__custom'? '': 'none'; };
 function close() { overlay.remove(); }
@@ -905,13 +910,13 @@ return { system, user };
 }
 function parseAiJson(text) {
 if (!text) return null;
-const cleaned = String(text).replace(/```json|```/g, '').trim();
+const cleaned = String(text).replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json|```/g, '').trim(); // 推理模型先剥思考段, 防里面的 { } 干扰截取
 try {
 const obj = JSON.parse(cleaned.slice(cleaned.indexOf('{'), cleaned.lastIndexOf('}') + 1));
 if (!obj || typeof obj.summary !== 'string' || !obj.summary) return null;
 return {
 primary: AI_CATEGORIES.includes(obj.primary)? obj.primary: '其他/信息不足',
-secondary: Array.isArray(obj.secondary)? obj.secondary.filter((x) => typeof x === 'string').slice(0, 2): [],
+secondary: Array.isArray(obj.secondary)? obj.secondary.filter((x) => typeof x === 'string').map((x) => x.slice(0, 16)).slice(0, 2): [],
 summary: obj.summary.slice(0, 26),
 confidence: ['high', 'medium', 'low'].includes(obj.confidence)? obj.confidence: 'low',
 reason: typeof obj.reason === 'string'? obj.reason.slice(0, 80): '',
@@ -923,9 +928,10 @@ return new Promise((resolve, reject) => {
 GM_xmlhttpRequest({
 method: 'POST', url, headers, data: JSON.stringify(dataObj), timeout: 60000,
 onload: (r) => {
-try { resolve(JSON.parse(r.responseText)); }
-catch (e) { reject(new Error('服务商返回了非 JSON 内容 (HTTP ' + r.status + ')')); }
+try { resolve({ status: r.status, data: JSON.parse(r.responseText) }); }
+catch (e) { const err = new Error('服务商返回了非 JSON 内容 (HTTP ' + r.status + ')'); err.status = r.status; reject(err); }
 },
+onabort: () => reject(new Error('请求被中断 (可能是权限弹窗被拒绝)')),
 onerror: () => reject(new Error('网络请求失败')),
 ontimeout: () => reject(new Error('请求超时')),
 });
@@ -936,21 +942,21 @@ const { system, user } = buildAiMessages(cache, handle);
 let rawText = '';
 if (cfg.provider === 'gemini') {
 const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(cfg.model) + ':generateContent?key=' + encodeURIComponent(cfg.apiKey);
-const resp = await gmPost(url, { 'Content-Type': 'application/json' }, {
+const { status, data: resp } = await gmPost(url, { 'Content-Type': 'application/json' }, {
 contents: [{ parts: [{ text: system + '\n\n' + user }] }],
 generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
 });
+if (status >= 400 || resp?.error) { const e = new Error(resp?.error?.message || ('HTTP ' + status)); e.status = status; throw e; }
 rawText = resp?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-if (!rawText && resp?.error) throw new Error(resp.error.message || 'Gemini 返回错误');
 } else {
 const URLS = { openai: 'https://api.openai.com/v1/chat/completions', deepseek: 'https://api.deepseek.com/chat/completions', groq: 'https://api.groq.com/openai/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions', siliconflow: 'https://api.siliconflow.cn/v1/chat/completions', zhipu: 'https://open.bigmodel.cn/api/paas/v4/chat/completions' };
 const url = URLS[cfg.provider] || URLS.deepseek;
-const resp = await gmPost(url, { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.apiKey }, {
+const { status, data: resp } = await gmPost(url, { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.apiKey }, {
 model: cfg.model, temperature: 0.2,
 messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
 });
+if (status >= 400 || resp?.error || (resp && resp.code != null && !resp.choices)) { const e = new Error(resp?.error?.message || resp?.message || ('HTTP ' + status)); e.status = status; throw e; } // 兼容智谱/硅基的 {code,message} 错误格式
 rawText = resp?.choices?.[0]?.message?.content || '';
-if (!rawText && resp?.error) throw new Error(resp.error.message || '服务商返回错误');
 }
 const parsed = parseAiJson(rawText);
 if (!parsed) throw new Error('AI 返回内容解析失败, 原文: ' + String(rawText).slice(0, 120));
@@ -981,7 +987,8 @@ for (let attempt = 0; attempt < 3; attempt++) {
 try { res = await callAi(cfg, cache, handle); break; }
 catch (e) {
 lastErr = e;
-if (!/high demand|overloaded|temporarily|rate limit|503|429/i.test(e.message) || attempt === 2) throw e;
+const busy = e.status === 429 || e.status === 503 || /high demand|overloaded|temporarily|rate limit|并发|频繁/i.test(e.message);
+if (!busy || attempt === 2) throw e;
 await new Promise((r) => setTimeout(r, attempt === 0? 2500: 6000)); // 服务商繁忙/限流: 自动退避重试
 }
 }
@@ -990,9 +997,9 @@ res.ts = Date.now();
 saveAiResult(key, res);
 } catch (e) {
 let extra = '';
-if (/no longer available|not available|not found|NOT_FOUND/i.test(e.message)) extra = '\n\n这个模型对你的账号不可用, 点面板右上角齿轮换个模型再试。';
-else if (/high demand|overloaded|temporarily/i.test(e.message)) extra = '\n\n已经自动重试了 3 次还是忙: 这是服务商那边挤, 免费模型常见。等几分钟再试, 或换个模型/服务商。';
-else if (/401|403|api key|invalid.*key/i.test(e.message)) extra = '\n\n像是 Key 不对或没权限: 点面板右上角齿轮检查 API Key。';
+if (e.status === 404 || /no longer available|not available|not found|NOT_FOUND/i.test(e.message)) extra = '\n\n这个模型对你的账号不可用, 点面板右上角齿轮换个模型再试。';
+else if (e.status === 429 || e.status === 503 || /high demand|overloaded|temporarily|并发/i.test(e.message)) extra = '\n\n已经自动重试了 3 次还是忙: 这是服务商那边挤/限流, 免费模型常见。等几分钟再试, 或换个模型/服务商。';
+else if (e.status === 401 || e.status === 403 || /authentication|api key|invalid.*key/i.test(e.message)) extra = '\n\n像是 Key 不对或没权限: 点面板右上角齿轮检查 API Key。';
 alert('AI 分析失败: ' + e.message + extra);
 } finally {
 aiBusy = false;
@@ -1314,10 +1321,10 @@ if (autoHarvest) { clearInterval(autoHarvest.timer); autoHarvest = null; }
 if (backToTop) PW.scrollTo(0, 0);
 scheduleRender();
 }
-function startAutoHarvest(handle) {
+function startAutoHarvest(handle, collectOnly) {
 stopAutoHarvest(false);
 const key = handle.toLowerCase();
-autoHarvest = { handle: key, rounds: 0, stale: 0, last: sampleTotal(key), timer: null };
+autoHarvest = { handle: key, rounds: 0, stale: 0, last: sampleTotal(key), timer: null, collectOnly: Boolean(collectOnly) };
 autoHarvest.timer = setInterval(() => {
 if (!autoHarvest) return;
 const cur = getProfileHandle();
@@ -1325,8 +1332,12 @@ if (!cur || cur.toLowerCase() !== autoHarvest.handle) { stopAutoHarvest(false); 
 PW.scrollBy(0, Math.floor(PW.innerHeight * 0.9));
 autoHarvest.rounds++;
 const now = sampleTotal(autoHarvest.handle);
-if (now === autoHarvest.last) autoHarvest.stale++; else { autoHarvest.stale = 0; autoHarvest.last = now; }
-if (now >= MAX_TWEETS_PER_USER || autoHarvest.stale >= 4 || autoHarvest.rounds >= 40) stopAutoHarvest(true);
+const docH = document.documentElement?.scrollHeight || 0;
+const nearBottom = PW.scrollY + PW.innerHeight >= docH - 800;
+if (now === autoHarvest.last) { if (nearBottom) autoHarvest.stale++; } else { autoHarvest.stale = 0; autoHarvest.last = now; } // 没到底就不算停滞: 图文号首屏高/加载慢, 原来 3.6 秒就被误杀
+const fullStop = !autoHarvest.collectOnly && now >= MAX_TWEETS_PER_USER;
+const textStop = autoHarvest.collectOnly && (textCache.get(autoHarvest.handle)?.texts.length || 0) >= 10;
+if (fullStop || textStop || autoHarvest.stale >= 4 || autoHarvest.rounds >= 60) stopAutoHarvest(true);
 scheduleRender();
 }, 900);
 scheduleRender();
@@ -1374,8 +1385,11 @@ const aiResP = aiResults.get(handle.toLowerCase());
 const T = xacTokens();
 const kvRow = (label, value) => `<div style="display:flex;gap:12px;margin-top:5px;"><span style="width:60px;flex:none;color:${T.sub};font-size:12px;line-height:19px;">${label}</span><span style="font-size:13px;line-height:19px;">${value}</span></div>`;
 const btnBase = 'display:inline-block;padding:0 14px;height:32px;line-height:30px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;';
+const cachedTexts = textCache.get(handle.toLowerCase())?.texts.length || 0;
 const harvestBtn = harvesting
-? `<button id="xac-harvest-btn" style="${btnBase}border:none;background:#1D9BF0;color:#fff;">停止攒样本 (${sampleN}/70)</button>`
+? `<button id="xac-harvest-btn" style="${btnBase}border:none;background:#1D9BF0;color:#fff;">${autoHarvest.collectOnly? '停止补采': '停止攒样本'} (${sampleN}/70)</button>`
+: sampleN >= MAX_TWEETS_PER_USER && cachedTexts < 3
+? `<button id="xac-harvest-btn" data-collect="1" style="${btnBase}border:1px solid ${T.btn2Border};background:transparent;color:${T.text};">补采近期帖文</button>` // 样本满但刷新后内存帖文已清: 给 AI 补采原文, 不然 AI 按钮会死锁
 : sampleN >= MAX_TWEETS_PER_USER
 ? `<span style="color:${T.sub};font-size:12px;">样本已满 (70 条)</span>`
 : `<button id="xac-harvest-btn" style="${btnBase}border:1px solid ${T.btn2Border};background:transparent;color:${T.text};">自动攒样本</button>`;
@@ -1383,11 +1397,11 @@ const aiBtn = `<button id="xac-ai-btn" style="${btnBase}border:1px solid ${T.btn
 const GEAR_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 const gearBtn = `<button id="xac-ai-cfg" title="AI 设置" style="width:32px;height:32px;border-radius:50%;border:none;background:transparent;color:${T.sub};cursor:pointer;padding:0;margin:-6px -6px -6px 0;display:inline-flex;align-items:center;justify-content:center;">${GEAR_SVG}</button>`;
 const aiSection = `<div style="border-top:1px solid ${T.border};margin-top:14px;padding-top:14px;">`
-+ `<div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="color:${T.aiTx};font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:5px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>AI 印象摘要</span>${aiResP && aiResP.model? `<span style="color:${T.sub};font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${aiResP.model}</span>`: ''}</div>`
++ `<div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="color:${T.aiTx};font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:5px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>AI 印象摘要</span>${aiResP && aiResP.model? `<span style="color:${T.sub};font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(aiResP.model)}</span>`: ''}</div>`
 + (aiResP
-? `<div style="font-size:14px;font-weight:700;line-height:1.45;margin-top:8px;">${aiResP.summary}</div>`
-+ `<div style="font-size:13px;color:${T.sub};margin-top:8px;">推测领域: ${aiResP.primary}${aiResP.secondary && aiResP.secondary.length? ' · ' + aiResP.secondary.join('、'): ''}</div>`
-+ (aiResP.reason? `<div style="border-left:2px solid ${T.border};padding-left:10px;color:${T.sub};font-size:13px;line-height:1.5;margin-top:10px;">依据: ${aiResP.reason}</div>`: '')
+? `<div style="font-size:14px;font-weight:700;line-height:1.45;margin-top:8px;">${escapeHtml(aiResP.summary)}</div>`
++ `<div style="font-size:13px;color:${T.sub};margin-top:8px;">推测领域: ${escapeHtml(aiResP.primary)}${aiResP.secondary && aiResP.secondary.length? ' · ' + escapeHtml(aiResP.secondary.join('、')): ''}</div>`
++ (aiResP.reason? `<div style="border-left:2px solid ${T.border};padding-left:10px;color:${T.sub};font-size:13px;line-height:1.5;margin-top:10px;">依据: ${escapeHtml(aiResP.reason)}</div>`: '')
 + `<div style="font-size:12px;color:${T.sub};margin-top:10px;">由 AI 基于近期公开内容推测, 仅供参考</div>`
 : `<div style="font-size:12px;color:${T.sub};margin-top:4px;">尚未生成 AI 摘要</div>`)
 + `</div>`;
@@ -1433,7 +1447,7 @@ wirePanelButtons(handle);
 // innerHTML 重建后按钮监听会丢失, 新建和更新两条路径都要重新绑
 function wirePanelButtons(handle) {
 const hvBtn = document.getElementById('xac-harvest-btn');
-if (hvBtn) hvBtn.onclick = () => { if (autoHarvest) stopAutoHarvest(false); else startAutoHarvest(handle); };
+if (hvBtn) hvBtn.onclick = () => { if (autoHarvest) stopAutoHarvest(false); else startAutoHarvest(handle, hvBtn.dataset.collect === '1'); };
 const aiBtn = document.getElementById('xac-ai-btn');
 if (aiBtn) aiBtn.onclick = () => runAiAnalysis(handle);
 const aiCfgBtn = document.getElementById('xac-ai-cfg');
