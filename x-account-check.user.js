@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.10.0
+// @version 3.10.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -904,7 +904,7 @@ function aiFallbackLabel(key) {
 const res = aiResults.get(key);
 if (!res) return null;
 if (res.confidence === 'low') return null; // 低置信只留在面板里, 不借作时间线标签 (防弱模型硬凑)
-const sec = res.secondary && res.secondary.length? res.secondary[0]: '';
+const sec = res.secondary && res.secondary.length? (res.secondary.find((x) => x && /[一-鿿぀-ヿ]/.test(x) && !/[_＿]/.test(x)) || ''): '';
 const label = sec || res.primary || '';
 if (!label || label === '其他/信息不足') return null;
 return label;
@@ -1113,6 +1113,7 @@ let system = '你是一个 X (推特) 账号画像分析师。根据账号的显
 + '只输出 JSON, 不要任何其他文字: {"primary":"主类别","secondary":["副类别",...],"summary":"一句话画像","confidence":"high|medium|low","reason":"一句判定依据"}\n'
 + '主类别必须从这些里选一个: ' + AI_CATEGORIES.join(' / ') + '。副类别 0-2 个, 可同表选择也可自由短词。\n'
 + 'summary 是 8-18 个汉字的一句话画像, 用・分隔复合身份 (例: "VRDJ・活动主办・平面设计"、"VRC世界制作・着色器开发"), 要具体, 不要空话。';
+system += '\nsecondary 只填简短的普通名词短语 (如 摄影、游戏、开源分享), 不要生造词、不要用下划线拼接、不要填作品名/角色名/人名。';
 system += '\n若主类别是 VRChat/虚拟社交 或 DJ/音乐活动, summary 里要带具体子角色, 从这些标准词里选: 模型作者、世界作者、机关/插件、Booth创作者、资讯/介绍、活动主催、DJ/VJ、摄影、一般住民。不要自创近义词。';
 system += '\n【重要】创作者类角色 (模型作者/世界作者/机关/插件/Booth创作者) 必须有本人制作/发布/销售的明确证据才能判。只是使用、购买、入手了某个模型/世界, 穿着它拍照、游玩、参加活动、转发介绍的, 是消费者/住民, 不是作者。VRChat 账号证据不足时默认判「一般住民」, 不要往作者类角色上靠。summary 里也不得出现证据不支持的「创作/制作」表述。';
 const user = '账号: @' + handle + '\n显示名: ' + (cache.name || '(未知)') + '\n简介: ' + (cache.bio || '(无)')
@@ -1128,7 +1129,7 @@ const obj = JSON.parse(cleaned.slice(cleaned.indexOf('{'), cleaned.lastIndexOf('
 if (!obj || typeof obj.summary !== 'string' || !obj.summary) return null;
 return {
 primary: AI_CATEGORIES.includes(obj.primary)? obj.primary: '其他/信息不足',
-secondary: Array.isArray(obj.secondary)? obj.secondary.filter((x) => typeof x === 'string').map((x) => x.slice(0, 16)).slice(0, 2): [],
+secondary: Array.isArray(obj.secondary)? obj.secondary.filter((x) => typeof x === 'string').map((x) => x.slice(0, 16)).filter((x) => x && !/[_＿]/.test(x) && !/(.)\1{2,}/.test(x)).slice(0, 2): [],
 summary: obj.summary.slice(0, 26),
 confidence: ['high', 'medium', 'low'].includes(obj.confidence)? obj.confidence: 'low',
 reason: typeof obj.reason === 'string'? obj.reason.slice(0, 80): '',
