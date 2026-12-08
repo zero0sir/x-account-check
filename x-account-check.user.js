@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.4.1
+// @version 3.5.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -16,6 +16,8 @@
 // @connect api.openai.com
 // @connect api.groq.com
 // @connect openrouter.ai
+// @connect api.siliconflow.cn
+// @connect open.bigmodel.cn
 // @run-at document-start
 // @noframes
 // @updateURL https://github.com/zero0sir/x-account-check/releases/latest/download/x-account-check.user.js
@@ -787,6 +789,8 @@ gemini: { label: 'Gemini', defModel: 'gemini-3.5-flash-lite' }, // 2.5-flash 已
 openai: { label: 'OpenAI', defModel: 'gpt-4o-mini' },
 groq: { label: 'Groq（免费）', defModel: 'llama-3.3-70b-versatile' },
 openrouter: { label: 'OpenRouter（有免费模型）', defModel: 'meta-llama/llama-3.3-70b-instruct:free' },
+siliconflow: { label: '硅基流动（国内）', defModel: 'deepseek-ai/DeepSeek-V3' },
+zhipu: { label: '智谱GLM（国内·免费模型）', defModel: 'glm-4-flash' },
 };
 function aiConfig() {
 try { return JSON.parse(GM_getValue('xac_ai_cfg', 'null')) || null; } catch (_) { return null; }
@@ -833,8 +837,10 @@ gemini: { url: 'https://aistudio.google.com/apikey', text: 'Google AI Studio →
 openai: { url: 'https://platform.openai.com/api-keys', text: 'OpenAI Platform → API keys → 新建。需绑卡或充值后才能调用。' },
 groq: { url: 'https://console.groq.com/keys', text: 'Groq 控制台 → API Keys → 新建。真免费、不用绑卡, 速度还快, 首推。' },
 openrouter: { url: 'https://openrouter.ai/keys', text: 'OpenRouter → Keys → 新建。一个 Key 通用很多模型, 选带 :free 后缀的模型免费用。' },
+siliconflow: { url: 'https://cloud.siliconflow.cn/account/ak', text: '硅基流动 → 账户 → API 密钥 → 新建。国内直连不用梯子, 新用户送额度, 也有免费模型。' },
+zhipu: { url: 'https://open.bigmodel.cn/usercenter/apikeys', text: '智谱开放平台 → API 密钥 → 新建。glm-4-flash 本身就是免费模型, 国内直连。' },
 };
-const MODEL_SUGGESTIONS = { deepseek: ['deepseek-chat', 'deepseek-reasoner'], gemini: ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'], openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'], groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen-qwq-32b'], openrouter: ['meta-llama/llama-3.3-70b-instruct:free', 'deepseek/deepseek-r1:free', 'deepseek/deepseek-chat-v3-0324:free'] };
+const MODEL_SUGGESTIONS = { deepseek: ['deepseek-chat', 'deepseek-reasoner'], gemini: ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'], openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'], groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen-qwq-32b'], openrouter: ['meta-llama/llama-3.3-70b-instruct:free', 'deepseek/deepseek-r1:free', 'deepseek/deepseek-chat-v3-0324:free'], siliconflow: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct', 'THUDM/GLM-4-32B-0414'], zhipu: ['glm-4-flash', 'glm-4-flashx', 'glm-4-plus'] };
 function syncProvider(keepModel) {
 const pv = AI_PROVIDERS[sel.value];
 const presets = MODEL_SUGGESTIONS[sel.value];
@@ -918,7 +924,7 @@ generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
 rawText = resp?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
 if (!rawText && resp?.error) throw new Error(resp.error.message || 'Gemini 返回错误');
 } else {
-const URLS = { openai: 'https://api.openai.com/v1/chat/completions', deepseek: 'https://api.deepseek.com/chat/completions', groq: 'https://api.groq.com/openai/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions' };
+const URLS = { openai: 'https://api.openai.com/v1/chat/completions', deepseek: 'https://api.deepseek.com/chat/completions', groq: 'https://api.groq.com/openai/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions', siliconflow: 'https://api.siliconflow.cn/v1/chat/completions', zhipu: 'https://open.bigmodel.cn/api/paas/v4/chat/completions' };
 const url = URLS[cfg.provider] || URLS.deepseek;
 const resp = await gmPost(url, { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.apiKey }, {
 model: cfg.model, temperature: 0.2,
