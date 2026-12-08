@@ -2,7 +2,7 @@
 
 在 X（原 Twitter）的时间线和个人主页上，给每个账号贴一排小标签：一眼看出这个号的 FF 比、发帖形式、内容倾向和号龄。
 
-![version](https://img.shields.io/badge/version-2.6.2-blue)
+![version](https://img.shields.io/badge/version-2.7.0-blue)
 
 ## 功能
 
