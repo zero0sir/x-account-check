@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.4.0
+// @version 3.4.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -998,10 +998,10 @@ function tagSpan(text, kind) {
 const T = xacTokens();
 const pal = kind === 'alert'? [T.alertBg, T.alertTx]: kind === 'pos'? [T.posBg, T.posTx]: kind === 'ai'? [T.aiBg, T.aiTx]: [T.chipBg, T.chipTx];
 const s = document.createElement('span');
-s.style.cssText = 'display:inline-flex;align-items:center;gap:4px;padding:0 7px;margin:0 4px 2px 0;border-radius:6px;font-variant-numeric:tabular-nums;'
+s.style.cssText = 'display:inline-flex;align-items:center;gap:4px;height:20px;box-sizing:border-box;border:1px solid transparent;padding:0 7px;margin:0 4px 2px 0;border-radius:6px;font-variant-numeric:tabular-nums;'
 + `background:${pal[0]};color:${pal[1]};font-size:12px;line-height:20px;font-weight:600;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;`;
 if (kind === 'ai') s.innerHTML = SPARKLE_SVG + '<span>摘要</span>';
-else if (kind === 'aifb') { s.style.border = `1px dashed ${T.aiTx}`; s.innerHTML = SPARKLE_SVG; s.appendChild(document.createTextNode(text)); }
+else if (kind === 'aifb') { s.style.borderStyle = 'dashed'; s.style.borderColor = T.aiTx; s.innerHTML = SPARKLE_SVG; s.appendChild(document.createTextNode(text)); }
 else s.textContent = text;
 return s;
 }
