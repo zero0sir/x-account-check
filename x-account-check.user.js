@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.2.0
+// @version 3.3.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -68,7 +68,7 @@ const PW = (typeof unsafeWindow !== 'undefined')? unsafeWindow: window;
 
 // ---------- 常量 / 阈值 ----------
 const STORAGE_KEY = 'xac_v2_stats_v1';
-const FEATURE_VER = 1; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
+const FEATURE_VER = 2; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
 const MAX_USERS = 1500;
 const MAX_TWEETS_PER_USER = 70;
 const RT_HIGH = 0.60;
@@ -107,6 +107,22 @@ let n = 0;
 for (const c of compiledList) if (c.re? c.re.test(lower): lower.includes(c.sub)) n++;
 return n;
 }
+const PET_STRONG = ['柴犬', '秋田犬', '柯基', '金毛寻回', '拉布拉多', '哈士奇', '博美犬', '猫奴', '铲屎官', '犬のいる暮らし', '猫のいる生活', 'わんこ', 'にゃんこ', '宠物博主', '萌宠博主', 'うちの子', '保護猫', '保護犬', 'shiba inu', 'corgi'];
+const PET_WEAK = ['狗狗', '猫猫', '小猫', '小狗', '宠物', '猫咪', '毛孩子', 'dog', 'cat', 'pet', 'puppy', 'kitten', '遛狗', '猫粮', '狗粮', '撸猫', '吸猫', '猫派', '犬派'];
+const PHOTO_STRONG = ['摄影师', 'カメラマン', '写真家', 'photographer', '撮影会', 'ポートレート撮影', '胶片摄影', 'フィルムカメラ', '写真好き', '摄影博主', '街拍摄影', '人像摄影', '風景写真'];
+const PHOTO_WEAK = ['sony a7', 'canon eos', 'nikon z', 'fujifilm', 'leica', 'ライカ', '単焦点', 'raw現像', 'lightroom', '絞り', 'シャッター', '露出', '构图', '胶片', 'フィルム', '相机', '镜头', '单反', '微单', '撮影', '写真'];
+const FIN_STRONG = ['股票', '股市', 'a股', '港股', '美股', '基金定投', '仮想通貨', '暗号資産', 'ビットコイン', '株取引', '投資家', '炒股', 'btc', 'eth', '先物取引', 'オプション取引', '配当金', '株主優待', 'fx取引'];
+const FIN_WEAK = ['投资', '理财', '基金', '行情', '涨停', '跌停', '仓位', '收益', '牛市', '熊市', 'k线', '日経平均', '株価', '円安', '円高', 'ドル円', '金利', '利上げ', '決算', '銘柄', '指数'];
+const SPORT_STRONG = ['jリーグ', 'プロ野球', '大リーグ', 'nba', 'プレミアリーグ', 'ワールドカップ', '世界杯', '英超', '西甲', '德甲', '意甲', '欧冠', '箱根駅伝', 'サッカー日本代表', '野球観戦'];
+const SPORT_WEAK = ['比赛', '进球', '球迷', '联赛', '冠军', '决赛', '主场', '客场', '選手', '試合', '優勝', 'リーグ', '応援', '観戦', 'スタジアム', '马拉松', '全场比赛', '比分'];
+const PET_STRONG_C = compileWords(PET_STRONG);
+const PET_WEAK_C = compileWords(PET_WEAK);
+const PHOTO_STRONG_C = compileWords(PHOTO_STRONG);
+const PHOTO_WEAK_C = compileWords(PHOTO_WEAK);
+const FIN_STRONG_C = compileWords(FIN_STRONG);
+const FIN_WEAK_C = compileWords(FIN_WEAK);
+const SPORT_STRONG_C = compileWords(SPORT_STRONG);
+const SPORT_WEAK_C = compileWords(SPORT_WEAK);
 const TECH_STRONG_C = compileWords(TECH_STRONG);
 const TECH_WEAK_C = compileWords(TECH_WEAK);
 const ACG_STRONG_C = compileWords(ACG_STRONG);
@@ -179,7 +195,7 @@ fg: typeof val?.fg === 'boolean'? val.fg: null,
 ca: (typeof val?.ca === 'number' && Number.isFinite(val.ca) && val.ca > 0 && val.ca < 8.64e15)? val.ca: null,
 sc: num(val?.sc),
 bt: val?.bt === true, ba: val?.ba === true, bv: val?.bv === true, bd: val?.bd === true,
-bn: val?.bn === true, rb: (val?.rb && typeof val.rb === 'object')? Object.fromEntries(Object.entries(val.rb).filter(([k, v]) => VRC_ROLES.some((r) => r.id === k) && (v === 1 || v === 2))): {},
+bn: val?.bn === true, bpe: val?.bpe === true, bph: val?.bph === true, bfi: val?.bfi === true, bsp: val?.bsp === true, rb: (val?.rb && typeof val.rb === 'object')? Object.fromEntries(Object.entries(val.rb).filter(([k, v]) => VRC_ROLES.some((r) => r.id === k) && (v === 1 || v === 2))): {},
 s: [], p: [], q: [], r: [], o: [],
 };
 const seen = new Set();
@@ -226,7 +242,7 @@ localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeStore(MAX_USERS)));
 
 function serializeStore(limit) {
 return Array.from(userStore.entries()).slice(-limit).map(([k, v]) => [k, {
-f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined, bn: v.bn || undefined, rb: (v.rb && Object.keys(v.rb).length)? v.rb: undefined,
+f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined, bn: v.bn || undefined, bpe: v.bpe || undefined, bph: v.bph || undefined, bfi: v.bfi || undefined, bsp: v.bsp || undefined, rb: (v.rb && Object.keys(v.rb).length)? v.rb: undefined,
 o: v.o.map((it) => it.k + it.id + ((it.bits || it.len || it.sm || it.wm)? `:${it.bits || 0}:${it.len || 0}:${it.sm || 0}:${it.wm || 0}`: '')),
 }]);
 }
@@ -246,7 +262,7 @@ function getOrCreateRecord(screenName) {
 const key = screenName.toLowerCase();
 let rec = userStore.get(key);
 if (rec) userStore.delete(key); // LRU：摸过的挪到最后
-else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, bn: false, rb: {}, s: [], p: [], q: [], r: [], o: []};
+else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, bn: false, bpe: false, bph: false, bfi: false, bsp: false, rb: {}, s: [], p: [], q: [], r: [], o: []};
 userStore.set(key, rec);
 while (userStore.size > MAX_USERS) userStore.delete(userStore.keys().next().value);
 return rec;
@@ -266,6 +282,10 @@ if (typeof meta.bioVrc === 'boolean') rec.bv = meta.bioVrc;
 if (typeof meta.bioDj === 'boolean') rec.bd = meta.bioDj;
 if (meta.bioRoles && typeof meta.bioRoles === 'object') rec.rb = meta.bioRoles;
 if (typeof meta.bioNotice === 'boolean') rec.bn = meta.bioNotice;
+if (typeof meta.bioPet === 'boolean') rec.bpe = meta.bioPet;
+if (typeof meta.bioPhoto === 'boolean') rec.bph = meta.bioPhoto;
+if (typeof meta.bioFin === 'boolean') rec.bfi = meta.bioFin;
+if (typeof meta.bioSport === 'boolean') rec.bsp = meta.bioSport;
 scheduleSave();
 }
 
@@ -321,6 +341,10 @@ if (host === 'mixcloud.com' || host === 'soundcloud.com' || host.endsWith('.mixc
 }
 if (vrcDomain || wordIn(VRC_STRONG_C, lower) || (countDistinctWords(VRC_WEAK_C, lower) >= 2 && wordIn(VRC_CORE_C, lower))) bits |= 128;
 if (djDomain || wordIn(DJ_STRONG_C, lower) || countDistinctWords(DJ_WEAK_C, lower) >= 2) bits |= 256;
+if (wordIn(PET_STRONG_C, lower) || countDistinctWords(PET_WEAK_C, lower) >= 2) bits |= 512;
+if (wordIn(PHOTO_STRONG_C, lower) || countDistinctWords(PHOTO_WEAK_C, lower) >= 2) bits |= 1024;
+if (wordIn(FIN_STRONG_C, lower) || countDistinctWords(FIN_WEAK_C, lower) >= 2) bits |= 2048;
+if (wordIn(SPORT_STRONG_C, lower) || countDistinctWords(SPORT_WEAK_C, lower) >= 2) bits |= 4096;
 const len = text.replace(/https?:\/\/\S+/g, '').replace(/@\w+/g, '').trim().length;
 // 子角色命中掩码: 强命中 sm / 弱凑对 wm; 只有消费动词没有创作动词时, 创作者角色的弱命中作废
 let sm = 0, wm = 0;
@@ -365,7 +389,7 @@ const createdRaw = node.core?.created_at?? node.legacy?.created_at;
 const createdMs = typeof createdRaw === 'string'? Date.parse(createdRaw): NaN;
 const statuses = typeof node.legacy?.statuses_count === 'number'? node.legacy.statuses_count: undefined;
 // bio 信号: 只存「命中技术/ACG/VRChat/DJ」标记, 不存简介原文。bio 只当助推器, 不单独定标签。
-let bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice;
+let bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice, bioPet, bioPhoto, bioFin, bioSport;
 const desc = node.legacy?.description;
 if (typeof desc === 'string') {
 const dl = desc.toLowerCase();
@@ -395,6 +419,10 @@ if (host.endsWith('.booth.pm')) boothHost = true;
 }
 if (boothHost) bioRoles.booth = 2;
 bioNotice = /告知用|告知アカウント|お知らせ用|告知垢/.test(desc);
+bioPet = wordIn(PET_STRONG_C, dl) || countDistinctWords(PET_WEAK_C, dl) >= 2;
+bioPhoto = wordIn(PHOTO_STRONG_C, dl) || countDistinctWords(PHOTO_WEAK_C, dl) >= 2;
+bioFin = wordIn(FIN_STRONG_C, dl) || countDistinctWords(FIN_WEAK_C, dl) >= 2;
+bioSport = wordIn(SPORT_STRONG_C, dl) || countDistinctWords(SPORT_WEAK_C, dl) >= 2;
 const isAggregator = /まとめ|汇总|情报|资讯|カレンダー|日历/.test(dl);
 const hostSelf = /主催して|主催し|主催者です|主办人|我是主催/.test(dl);
 if (isAggregator && !hostSelf && bioRoles.host === 2) bioRoles.host = 1;
@@ -407,7 +435,7 @@ following: hasCounts? following: undefined,
 followedBy, followingThem,
 createdAtMs: createdMs,
 statuses,
-bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice,
+bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice, bioPet, bioPhoto, bioFin, bioSport,
 });
 }
 cacheProfile(userScreenName, node.core?.name ?? node.legacy?.name, typeof desc === 'string'? desc: undefined);
@@ -565,7 +593,7 @@ return { typeName, label, color: colors[typeName], tentative, insufficient: fals
 
 function computeContent(rec) {
 const n = rec.o.length;
-let m = 0, lot = 0, ext = 0, lure = 0, msg = 0, tech = 0, acg = 0, med = 0, lenSum = 0, vrc = 0, dj = 0;
+let m = 0, lot = 0, ext = 0, lure = 0, msg = 0, tech = 0, acg = 0, med = 0, lenSum = 0, vrc = 0, dj = 0, pet = 0, pho = 0, fin = 0, spo = 0;
 for (const it of rec.o) {
 if (it.bits & 1) lot++;
 if (it.k === 's' || it.k === 'q') {
@@ -578,6 +606,10 @@ if (it.bits & 32) tech++;
 if (it.bits & 64) acg++;
 if (it.bits & 128) vrc++;
 if (it.bits & 256) dj++;
+if (it.bits & 512) pet++;
+if (it.bits & 1024) pho++;
+if (it.bits & 2048) fin++;
+if (it.bits & 4096) spo++;
 lenSum += it.len || 0;
 }
 }
@@ -625,10 +657,16 @@ specName = 'VRChat·' + roles[0].name; specTier = 'tendency';
 } else if (vrcT && djT) { specName = 'VRChat/DJ'; specTier = (vrcT === 'badge' || djT === 'badge')? 'badge': 'tendency'; }
 else if (vrcT) { specName = 'VRChat'; specTier = vrcT; }
 else if (djT) { specName = 'DJ/音乐'; specTier = djT; }
+let spoTier = tier(spo, rec.bsp);
+if (spoTier === 'badge' && !(spo >= 4 && m > 0 && spo / m >= 0.30)) spoTier = 'tendency'; // 体育防新闻转发误爆: badge 门槛更高
 const cands = [
 [specName, specTier],
 ['技术/开发', tier(tech, rec.bt)],
 ['ACG/游戏', tier(acg, rec.ba)],
+['宠物/萌宠', tier(pet, rec.bpe)],
+['摄影/影像', tier(pho, rec.bph)],
+['财经/投资', tier(fin, rec.bfi)],
+['体育/运动', spoTier],
 ].filter((c) => c[0]);
 const hitBadge = cands.find((c) => c[1] === 'badge');
 const hitTend = cands.find((c) => c[1] === 'tendency');
@@ -724,6 +762,14 @@ try {
 const savedAi = GM_getValue('xac_ai_results', '');
 if (savedAi) { const obj = JSON.parse(savedAi); for (const k in obj) aiResults.set(k, obj[k]); }
 } catch (_) {}
+function aiFallbackLabel(key) {
+const res = aiResults.get(key);
+if (!res) return null;
+const sec = res.secondary && res.secondary.length? res.secondary[0]: '';
+const label = sec || res.primary || '';
+if (!label || label === '其他/信息不足') return null;
+return label;
+}
 function saveAiResult(key, res) {
 aiResults.set(key, res);
 try {
@@ -936,6 +982,7 @@ const s = document.createElement('span');
 s.style.cssText = 'display:inline-flex;align-items:center;gap:4px;padding:0 7px;margin:0 4px 2px 0;border-radius:6px;font-variant-numeric:tabular-nums;'
 + `background:${pal[0]};color:${pal[1]};font-size:12px;line-height:20px;font-weight:600;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;`;
 if (kind === 'ai') s.innerHTML = SPARKLE_SVG + '<span>摘要</span>';
+else if (kind === 'aifb') { s.style.border = `1px dashed ${T.aiTx}`; s.innerHTML = SPARKLE_SVG; s.appendChild(document.createTextNode(text)); }
 else s.textContent = text;
 return s;
 }
@@ -1195,7 +1242,9 @@ else if (isNew) extras.push([ai.ageDays < 1? '新号·<1天': `新号·${ai.ageD
 else if (isVeteran) extras.push([`老号·${Math.floor(ai.ageYears)}年`, 'neutral']);
 if (isOneway) extras.push(['单向关注', 'neutral']);
 for (const [txt, kind] of extras.slice(0, content.badge? 1: 2)) container.appendChild(tagSpan(txt, kind));
-if (aiResults.has(key)) container.appendChild(tagSpan('', 'ai'));
+const fbLabel = !content.badge? aiFallbackLabel(key): null;
+if (fbLabel) container.appendChild(tagSpan(fbLabel, 'aifb'));
+else if (aiResults.has(key)) container.appendChild(tagSpan('', 'ai'));
 }
 // 清理孤儿 chip
 document.querySelectorAll('.xac-container').forEach((el) => {
@@ -1269,7 +1318,8 @@ const ffTxt = hasFF? formatFF(rec.f, rec.fr): '-';
 const countsTxt = hasFF? `粉丝 ${rec.f.toLocaleString()} / 关注 ${rec.fr.toLocaleString()}`: '粉丝/关注数还没收割到（在本页停留或刷新一下）';
 const relTxt = typeof rec.fb === 'boolean'? (rec.fb? '对方已回关你' + (rec.fg? ' · 互关': ''): '对方没有回关你' + (rec.fg? ' · 你单向关注': '')): '回关关系：不明（不靠猜显示）';
 const styleTxt = style? (style.insufficient? `样本不足（${style.allTotal}/5）`: `${style.label}（样本${style.allTotal}条: 自发${rec.s.length} / 回复${rec.p.length} / 引用${rec.q.length} / 转推${rec.r.length}）`): '暂无样本（多刷一会儿这个人的帖子就会有）';
-const contentTxt = content.badge? `${content.badge}${content.badge2? ' + ' + content.badge2: ''}（估算，样本${content.m}条）`: content.tendency? `倾向 ${content.tendency}（估算，仅供参考）`: '暂无明显倾向';
+const fbPanel = (!content.badge && !content.tendency)? aiFallbackLabel(handle.toLowerCase()): null;
+const contentTxt = content.badge? `${content.badge}${content.badge2? ' + ' + content.badge2: ''}（估算，样本${content.m}条）`: content.tendency? `倾向 ${content.tendency}（估算，仅供参考）`: fbPanel? `${fbPanel}（源自 AI 印象摘要推测）`: '暂无明显倾向';
 let createdTxt = '不明';
 if (typeof rec.ca === 'number' && ai) {
 const d = new Date(rec.ca);
