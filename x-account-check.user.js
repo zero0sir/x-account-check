@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.6.0
+// @version 2.6.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -135,9 +135,9 @@ weak: ['udon', 'u#', 'hlsl', 'shader', 'osc', 'vrcfury', 'unitypackage', 'github
 { id: 'booth', name: 'Booth创作者',
 strong: ['boothショップ', 'booth運営', 'booth出店', 'booth店主', 'booth作者', 'booth创作者', '販売開始', '新作リリース', '上架booth', 'boothにて販売', 'boothで販売', 'booth販売中'],
 weak: ['booth', '販売中', 'セール', '出品', 'ショップ', 'store', '配布', '贩卖', '商店', 'テクスチャ販売', '小物販売', '販売'] },
-{ id: 'explorer', name: '世界介绍',
-strong: ['ワールド紹介', 'vrcワールド紹介', 'ワールド巡り', '世界介绍', '地图推荐', 'world explorer', 'world reviewer', 'ワールドレビュー', 'おすすめワールド紹介', 'ワールド紹介アカウント'],
-weak: ['おすすめワールド', 'ワールドまとめ', '風景紹介', '每日世界', '探图', 'world hopping', '絶景', '景色が綺麗', 'ワールド巡り'] },
+{ id: 'explorer', name: '资讯/介绍',
+strong: ['ワールド紹介', 'vrcワールド紹介', 'ワールド巡り', '世界介绍', '地图推荐', 'world explorer', 'world reviewer', 'ワールドレビュー', 'おすすめワールド紹介', 'ワールド紹介アカウント', 'イベントまとめ', '情報まとめ', 'まとめアカウント', 'vrchatニュース', 'vrcニュース', 'ニュースまとめ', '活动汇总', '情报站', '新作紹介', 'アップデート情報', '版本更新', '更新情報', '资讯站', 'イベント情報'],
+weak: ['おすすめワールド', 'ワールドまとめ', '風景紹介', '每日世界', '探图', 'world hopping', '絶景', '景色が綺麗', 'ワールド巡り', 'ニュース', 'まとめ', '新作', 'セール情報', 'アップデート', '情报', '资讯', '速報'] },
 { id: 'host', name: '活动主催',
 strong: ['イベント主催', '主催イベント', '集会主催', 'クラブ運営', 'バー主催', '活动主催', '活动主办', '活动策划', 'event organizer', '主催者', '主催してます', '主催しています', 'イベントを主催'],
 weak: ['運営', 'スタッフ', 'キャスト', 'タイムテーブル', '開催', '企画', 'インスタンス主', '接待', '场控', 'staff', 'host', '主催'] },
@@ -375,6 +375,10 @@ const host = (u?.expanded_url || '').toLowerCase().replace(/^https?:\/\//, '').s
 if (host.endsWith('.booth.pm')) boothHost = true;
 }
 if (boothHost) bioRoles.booth = 2;
+const isAggregator = /まとめ|汇总|情报|资讯|カレンダー|日历/.test(dl);
+const hostSelf = /主催して|主催し|主催者です|主办人|我是主催/.test(dl);
+if (isAggregator && !hostSelf && bioRoles.host === 2) bioRoles.host = 1;
+if (isAggregator && !bioRoles.explorer) bioRoles.explorer = 1;
 }
 if (hasCounts || followedBy!== null || followingThem!== null ||!Number.isNaN(createdMs) || statuses!== undefined || bioTech!== undefined) {
 upsertUserMeta(userScreenName, {
@@ -746,7 +750,7 @@ let system = '你是一个 X (推特) 账号画像分析师。根据账号的显
 + '只输出 JSON, 不要任何其他文字: {"primary":"主类别","secondary":["副类别",...],"summary":"一句话画像","confidence":"high|medium|low","reason":"一句判定依据"}\n'
 + '主类别必须从这些里选一个: ' + AI_CATEGORIES.join(' / ') + '。副类别 0-2 个, 可同表选择也可自由短词。\n'
 + 'summary 是 8-18 个汉字的一句话画像, 用・分隔复合身份 (例: "VRDJ・活动主办・平面设计"、"VRC世界制作・着色器开发"), 要具体, 不要空话。';
-system += '\n若主类别是 VRChat/虚拟社交 或 DJ/音乐活动, summary 里要带具体子角色, 从这些标准词里选: 模型作者、世界作者、机关/插件、Booth创作者、世界介绍、活动主催、DJ/VJ、摄影、一般住民。不要自创近义词。';
+system += '\n若主类别是 VRChat/虚拟社交 或 DJ/音乐活动, summary 里要带具体子角色, 从这些标准词里选: 模型作者、世界作者、机关/插件、Booth创作者、资讯/介绍、活动主催、DJ/VJ、摄影、一般住民。不要自创近义词。';
 const user = '账号: @' + handle + '\n显示名: ' + (cache.name || '(未知)') + '\n简介: ' + (cache.bio || '(无)')
 + (cache.hint? '\n本地规则参考 (仅供参考, 你可推翻): ' + cache.hint: '')
 + '\n最近帖子样本:\n' + cache.texts.slice(-10).map((t, i) => (i + 1) + '. ' + t).join('\n');
