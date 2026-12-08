@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.3.0
+// @version 2.3.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。零额外请求、零外传、不碰 cookie，只收割页面自己已加载的响应数据。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -273,9 +273,23 @@ if (visited.has(node)) return;
 visited.add(node);
 if (node.promotedMetadata) return; // 广告跳过
 
-// 用户对象: 收割完就返回, 不再往下重复走 core/legacy (用户子树里没有推文)
-if (node.__typename === 'UserWithVisibilityResults' && node.user) { harvestUser(node.user); return;}
-if (isUserObject(node)) { harvestUser(node); return;}
+// 用户对象: 先收割资料, 再继续往下走——主页时间线 (UserTweets) 的推文就挂在
+// data.user.result.timeline_v2 下面, 在这里 return 会把整个主页的帖子全部漏掉 (v2.3.1 修复)。
+// 只跳过 core/legacy 两个纯资料子树省节点预算, 其余继续遍历。
+if (node.__typename === 'UserWithVisibilityResults' && node.user) {
+harvestUser(node.user);
+extractFromJson(node.user, visited, inEmbedded);
+return;
+}
+if (isUserObject(node)) {
+harvestUser(node);
+for (const key in node) {
+if (!Object.prototype.hasOwnProperty.call(node, key) || SKIP_KEYS.has(key) || key === 'core' || key === 'legacy') continue;
+const childEmbedded = inEmbedded || key === 'quoted_status_result' || key === 'retweeted_status_result';
+extractFromJson(node[key], visited, childEmbedded);
+}
+return;
+}
 
 // 推文对象 (被引用/转推的内嵌推文只收作者资料, 不计入任何人的风格样本)
 const tweetNode = node.__typename === 'TweetWithVisibilityResults' && node.tweet? node.tweet: node;
