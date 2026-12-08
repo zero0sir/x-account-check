@@ -149,5 +149,13 @@ eq(X.aiFallbackLabel('lowc'), null, 'fallback-low-confidence-blocked');
   eq(X.xacPrefs().autoAi, false, 'pref-autoai-off');
 }
 
+// ---- secondary 生造词过滤 (v3.10.1) ----
+{
+  const pj = X.parseAiJson(JSON.stringify({ primary: '生活/日常', secondary: ['VRC_みみみみ', '摄影'], summary: '日常分享', confidence: 'medium', reason: 'x' }));
+  eq(JSON.stringify(pj.secondary), JSON.stringify(['摄影']), 'secondary-junk-filtered');
+  globalThis.aiResults.set('junk', { primary: '生活/日常', secondary: ['abc_def'], summary: '日常', confidence: 'high' });
+  eq(X.aiFallbackLabel('junk'), '生活/日常', 'fallback-junk-secondary-ignored');
+}
+
 console.log(`TESTS PASS ${pass} FAIL ${fail}`);
 process.exit(fail ? 1 : 0);
