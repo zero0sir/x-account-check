@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.3.1
+// @version 3.4.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -14,6 +14,8 @@
 // @connect api.deepseek.com
 // @connect generativelanguage.googleapis.com
 // @connect api.openai.com
+// @connect api.groq.com
+// @connect openrouter.ai
 // @run-at document-start
 // @noframes
 // @updateURL https://github.com/zero0sir/x-account-check/releases/latest/download/x-account-check.user.js
@@ -783,6 +785,8 @@ const AI_PROVIDERS = {
 deepseek: { label: 'DeepSeek', defModel: 'deepseek-chat' },
 gemini: { label: 'Gemini', defModel: 'gemini-3.5-flash-lite' }, // 2.5-flash 已对新用户关闭 (API 原文提示改用 3.5-flash-lite)
 openai: { label: 'OpenAI', defModel: 'gpt-4o-mini' },
+groq: { label: 'Groq（免费）', defModel: 'llama-3.3-70b-versatile' },
+openrouter: { label: 'OpenRouter（有免费模型）', defModel: 'meta-llama/llama-3.3-70b-instruct:free' },
 };
 function aiConfig() {
 try { return JSON.parse(GM_getValue('xac_ai_cfg', 'null')) || null; } catch (_) { return null; }
@@ -827,8 +831,10 @@ const KEY_HELP = {
 deepseek: { url: 'https://platform.deepseek.com/api_keys', text: 'DeepSeek 开放平台 → API keys → 新建。需充值少量余额 (几块钱能用很久)。' },
 gemini: { url: 'https://aistudio.google.com/apikey', text: 'Google AI Studio → Get API key, 用 Google 账号登录即可, 有免费额度, 新手最推荐。' },
 openai: { url: 'https://platform.openai.com/api-keys', text: 'OpenAI Platform → API keys → 新建。需绑卡或充值后才能调用。' },
+groq: { url: 'https://console.groq.com/keys', text: 'Groq 控制台 → API Keys → 新建。真免费、不用绑卡, 速度还快, 首推。' },
+openrouter: { url: 'https://openrouter.ai/keys', text: 'OpenRouter → Keys → 新建。一个 Key 通用很多模型, 选带 :free 后缀的模型免费用。' },
 };
-const MODEL_SUGGESTIONS = { deepseek: ['deepseek-chat', 'deepseek-reasoner'], gemini: ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'], openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'] };
+const MODEL_SUGGESTIONS = { deepseek: ['deepseek-chat', 'deepseek-reasoner'], gemini: ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'], openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'], groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen-qwq-32b'], openrouter: ['meta-llama/llama-3.3-70b-instruct:free', 'deepseek/deepseek-r1:free', 'deepseek/deepseek-chat-v3-0324:free'] };
 function syncProvider(keepModel) {
 const pv = AI_PROVIDERS[sel.value];
 const presets = MODEL_SUGGESTIONS[sel.value];
@@ -912,7 +918,8 @@ generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
 rawText = resp?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
 if (!rawText && resp?.error) throw new Error(resp.error.message || 'Gemini 返回错误');
 } else {
-const url = cfg.provider === 'openai'? 'https://api.openai.com/v1/chat/completions': 'https://api.deepseek.com/chat/completions';
+const URLS = { openai: 'https://api.openai.com/v1/chat/completions', deepseek: 'https://api.deepseek.com/chat/completions', groq: 'https://api.groq.com/openai/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions' };
+const url = URLS[cfg.provider] || URLS.deepseek;
 const resp = await gmPost(url, { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.apiKey }, {
 model: cfg.model, temperature: 0.2,
 messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
