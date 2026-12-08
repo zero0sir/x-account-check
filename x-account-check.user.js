@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.7.0
+// @version 2.7.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -131,7 +131,7 @@ strong: ['ワールド制作', 'ワールド作者', 'ワールド公開', 'worl
 weak: ['unity', 'bakery', 'lightmap', 'ライティング', 'occlusion', 'community labs', 'ワールド制作中', 'udon', '烘焙', '场景搭建', 'ライトベイク'] },
 { id: 'gimmick', name: '机关/插件',
 strong: ['ギミック制作', 'udon制作', 'u#開発', 'ツール制作', 'シェーダー制作', '插件作者', '机关制作', '工具开发', 'gimmick creator', 'ギミック作りました', 'ギミック公開', 'udonsharp', 'ギミック作者'],
-weak: ['udon', 'u#', 'hlsl', 'shader', 'osc', 'vrcfury', 'unitypackage', 'github', '脚本', '插件', 'シェーダー', 'ギミック'] },
+weak: ['udon', 'u#', 'hlsl', 'shader', 'osc', 'vrcfury', 'unitypackage', 'github', '脚本', '插件', 'シェーダー', 'ギミック', 'アセット'] },
 { id: 'booth', name: 'Booth创作者',
 strong: ['boothショップ', 'booth運営', 'booth出店', 'booth店主', 'booth作者', 'booth创作者', '販売開始', '新作リリース', '上架booth', 'boothにて販売', 'boothで販売', 'booth販売中'],
 weak: ['booth', '販売中', 'セール', '出品', 'ショップ', 'store', '配布', '贩卖', '商店', 'テクスチャ販売', '小物販売', '販売'] },
@@ -176,7 +176,7 @@ fg: typeof val?.fg === 'boolean'? val.fg: null,
 ca: (typeof val?.ca === 'number' && Number.isFinite(val.ca) && val.ca > 0 && val.ca < 8.64e15)? val.ca: null,
 sc: num(val?.sc),
 bt: val?.bt === true, ba: val?.ba === true, bv: val?.bv === true, bd: val?.bd === true,
-rb: (val?.rb && typeof val.rb === 'object')? Object.fromEntries(Object.entries(val.rb).filter(([k, v]) => VRC_ROLES.some((r) => r.id === k) && (v === 1 || v === 2))): {},
+bn: val?.bn === true, rb: (val?.rb && typeof val.rb === 'object')? Object.fromEntries(Object.entries(val.rb).filter(([k, v]) => VRC_ROLES.some((r) => r.id === k) && (v === 1 || v === 2))): {},
 s: [], p: [], q: [], r: [], o: [],
 };
 const seen = new Set();
@@ -214,7 +214,7 @@ if (typeof k === 'string' && v && typeof v === 'object') userStore.set(k.toLower
 
 function serializeStore(limit) {
 return Array.from(userStore.entries()).slice(-limit).map(([k, v]) => [k, {
-f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined, rb: (v.rb && Object.keys(v.rb).length)? v.rb: undefined,
+f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined, bn: v.bn || undefined, rb: (v.rb && Object.keys(v.rb).length)? v.rb: undefined,
 o: v.o.map((it) => it.k + it.id + ((it.bits || it.len || it.sm || it.wm)? `:${it.bits || 0}:${it.len || 0}:${it.sm || 0}:${it.wm || 0}`: '')),
 }]);
 }
@@ -234,7 +234,7 @@ function getOrCreateRecord(screenName) {
 const key = screenName.toLowerCase();
 let rec = userStore.get(key);
 if (rec) userStore.delete(key); // LRU：摸过的挪到最后
-else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, rb: {}, s: [], p: [], q: [], r: [], o: []};
+else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, bn: false, rb: {}, s: [], p: [], q: [], r: [], o: []};
 userStore.set(key, rec);
 while (userStore.size > MAX_USERS) userStore.delete(userStore.keys().next().value);
 return rec;
@@ -253,6 +253,7 @@ if (typeof meta.bioAcg === 'boolean') rec.ba = meta.bioAcg;
 if (typeof meta.bioVrc === 'boolean') rec.bv = meta.bioVrc;
 if (typeof meta.bioDj === 'boolean') rec.bd = meta.bioDj;
 if (meta.bioRoles && typeof meta.bioRoles === 'object') rec.rb = meta.bioRoles;
+if (typeof meta.bioNotice === 'boolean') rec.bn = meta.bioNotice;
 scheduleSave();
 }
 
@@ -316,6 +317,12 @@ VRC_ROLES.forEach((role, i) => {
 if (wordIn(role.strongC, lower)) sm |= (1 << i);
 else if (countDistinctWords(role.weakC, lower) >= 2 && !(consumeOnly && CREATOR_ROLE_IDS.has(role.id))) wm |= (1 << i);
 });
+// 发布型组合: 创作文案里带販売先/素材名, 本身就是作者出货信号
+if (!consumeOnly && wordIn(PRODUCE_C, lower)) {
+if (lower.includes('booth')) sm |= (1 << 3);
+if (lower.includes('アセット')) sm |= (1 << 2);
+if (lower.includes('アバター') || lower.includes('衣装')) sm |= (1 << 0);
+}
 return { bits, len, sm, wm};
 }
 
@@ -346,7 +353,7 @@ const createdRaw = node.core?.created_at?? node.legacy?.created_at;
 const createdMs = typeof createdRaw === 'string'? Date.parse(createdRaw): NaN;
 const statuses = typeof node.legacy?.statuses_count === 'number'? node.legacy.statuses_count: undefined;
 // bio 信号: 只存「命中技术/ACG/VRChat/DJ」标记, 不存简介原文。bio 只当助推器, 不单独定标签。
-let bioTech, bioAcg, bioVrc, bioDj, bioRoles;
+let bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice;
 const desc = node.legacy?.description;
 if (typeof desc === 'string') {
 const dl = desc.toLowerCase();
@@ -375,6 +382,7 @@ const host = (u?.expanded_url || '').toLowerCase().replace(/^https?:\/\//, '').s
 if (host.endsWith('.booth.pm')) boothHost = true;
 }
 if (boothHost) bioRoles.booth = 2;
+bioNotice = /告知用|告知アカウント|お知らせ用|告知垢/.test(desc);
 const isAggregator = /まとめ|汇总|情报|资讯|カレンダー|日历/.test(dl);
 const hostSelf = /主催して|主催し|主催者です|主办人|我是主催/.test(dl);
 if (isAggregator && !hostSelf && bioRoles.host === 2) bioRoles.host = 1;
@@ -387,7 +395,7 @@ following: hasCounts? following: undefined,
 followedBy, followingThem,
 createdAtMs: createdMs,
 statuses,
-bioTech, bioAcg, bioVrc, bioDj, bioRoles,
+bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice,
 });
 }
 cacheProfile(userScreenName, node.core?.name ?? node.legacy?.name, typeof desc === 'string'? desc: undefined);
@@ -581,7 +589,7 @@ return null;
 };
 const vrcT = tier(vrc, rec.bv), djT = tier(dj, rec.bd);
 // 第二层子角色打分: bio 强=4 / 弱=1.5, 帖子强命中=2 / 弱凑对=0.5 (帖子贡献封顶 6); >=4 贴标签 (bio 强命中单独即可), >=3 给倾向
-const gateOpen = Boolean(vrcT || djT || rec.bv || rec.bd);
+const gateOpen = Boolean(vrcT || djT || rec.bv || rec.bd || (rec.rb && Object.keys(rec.rb).length) || rec.o.some((it) => (it.k === 's' || it.k === 'q') && it.sm));
 if (gateOpen) {
 roles = VRC_ROLES.map((role, i) => {
 let sc = rec.rb?.[role.id] === 2? 4: rec.rb?.[role.id] === 1? 1.5: 0;
@@ -591,8 +599,9 @@ if (it.k !== 's' && it.k !== 'q') continue;
 if (it.sm & (1 << i)) tweetScore += 2;
 else if (it.wm & (1 << i)) tweetScore += 0.5;
 }
+if (rec.bn && tweetScore >= 2) sc += 1; // 告知号: 品牌公告号有一条出货帖就基本坐实作者身份
 return { id: role.id, name: role.name, score: sc + Math.min(6, tweetScore) };
-}).filter((r) => r.score >= 3).sort((a, b) => b.score - a.score);
+}).filter((r) => r.score >= 2.5).sort((a, b) => b.score - a.score);
 }
 let specName = null, specTier = null;
 const roleBadges = roles.filter((r) => r.score >= 4);
