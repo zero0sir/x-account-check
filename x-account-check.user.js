@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.9.0
+// @version 3.10.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -903,6 +903,7 @@ function escapeHtml(t) { return String(t ?? '').replace(/&/g, '&amp;').replace(/
 function aiFallbackLabel(key) {
 const res = aiResults.get(key);
 if (!res) return null;
+if (res.confidence === 'low') return null; // 低置信只留在面板里, 不借作时间线标签 (防弱模型硬凑)
 const sec = res.secondary && res.secondary.length? res.secondary[0]: '';
 const label = sec || res.primary || '';
 if (!label || label === '其他/信息不足') return null;
@@ -1113,6 +1114,7 @@ let system = '你是一个 X (推特) 账号画像分析师。根据账号的显
 + '主类别必须从这些里选一个: ' + AI_CATEGORIES.join(' / ') + '。副类别 0-2 个, 可同表选择也可自由短词。\n'
 + 'summary 是 8-18 个汉字的一句话画像, 用・分隔复合身份 (例: "VRDJ・活动主办・平面设计"、"VRC世界制作・着色器开发"), 要具体, 不要空话。';
 system += '\n若主类别是 VRChat/虚拟社交 或 DJ/音乐活动, summary 里要带具体子角色, 从这些标准词里选: 模型作者、世界作者、机关/插件、Booth创作者、资讯/介绍、活动主催、DJ/VJ、摄影、一般住民。不要自创近义词。';
+system += '\n【重要】创作者类角色 (模型作者/世界作者/机关/插件/Booth创作者) 必须有本人制作/发布/销售的明确证据才能判。只是使用、购买、入手了某个模型/世界, 穿着它拍照、游玩、参加活动、转发介绍的, 是消费者/住民, 不是作者。VRChat 账号证据不足时默认判「一般住民」, 不要往作者类角色上靠。summary 里也不得出现证据不支持的「创作/制作」表述。';
 const user = '账号: @' + handle + '\n显示名: ' + (cache.name || '(未知)') + '\n简介: ' + (cache.bio || '(无)')
 + (cache.hint? '\n本地规则参考 (仅供参考, 你可推翻): ' + cache.hint: '')
 + '\n最近帖子样本:\n' + cache.texts.slice(-10).map((t, i) => (i + 1) + '. ' + t).join('\n');
@@ -1184,8 +1186,17 @@ const cache = textCache.get(key);
 const recForHint = userStore.get(key);
 if (cache && recForHint) {
 const cc = cachedCompute('c', recForHint, computeContent);
-if (cc.roles && cc.roles.length) cache.hint = '候选子角色 ' + cc.roles.map((r) => r.name).join('、');
-else if (cc.badge) cache.hint = '本地分类 ' + cc.badge;
+const parts = [];
+if (cc.roles && cc.roles.length) parts.push('候选子角色 ' + cc.roles.map((r) => r.name).join('、'));
+else if (cc.badge) parts.push('本地分类 ' + cc.badge);
+const o = recForHint.o || [];
+const sq = o.filter((it) => it.k === 's' || it.k === 'q');
+if (sq.length >= 5) {
+const catNames = [[128, 'VRChat'], [256, 'DJ'], [32, '技术'], [64, 'ACG'], [512, '宠物'], [1024, '摄影'], [2048, '财经'], [4096, '体育']];
+const rates = catNames.map(([bit, nm]) => [nm, sq.filter((it) => it.bits & bit).length / sq.length]).filter(([, r]) => r >= 0.1).sort((a, b) => b[1] - a[1]).slice(0, 3);
+if (rates.length) parts.push('本地统计类目命中率 ' + rates.map(([nm, r]) => nm + ' ' + Math.round(r * 100) + '%').join(' / '));
+}
+if (parts.length) cache.hint = parts.join('; ');
 }
 if (!cache || cache.texts.length < 3) {
 if (!silent) alert('这个人内存里的帖子样本只有 ' + (cache? cache.texts.length: 0) + ' 条 (需要至少 3 条)。\n先点「自动攒样本」或在本页多滚动一会儿, 再回来点 AI 画像。\n(样本只存内存, 刷新页面会清空)');
