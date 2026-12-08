@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.5.0
+// @version 2.6.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -121,6 +121,40 @@ const VRC_CORE_C = compileWords(VRC_CORE_WEAK);
 const DJ_STRONG_C = compileWords(DJ_STRONG);
 const DJ_WEAK_C = compileWords(DJ_WEAK);
 
+// VRChat 子角色 (v2.6, Neon 设计): 过了 VRC 大门后按角色打分。顺序即命中掩码位序。
+const VRC_ROLES = [
+{ id: 'model', name: '模型作者',
+strong: ['アバター制作', '衣装制作', '3dモデラー', '3dモデル制作', '自作アバター', '建模师', '模型作者', '服装制作', 'avatar creator', 'アバター作者', '衣装作者', 'モデラー', 'アバター制作者'],
+weak: ['blender', 'substance', 'zbrush', 'marvelous', 'fbx', 'シェイプキー', 'ポリゴン', 'リグ', '素体', 'wip', '3d模型', 'モデリング', 'テクスチャ'] },
+{ id: 'world', name: '世界作者',
+strong: ['ワールド制作', 'ワールド作者', 'ワールド公開', 'world creator', '世界作者', '地图制作', '场景制作', '自作ワールド', 'ワールド作った', 'ワールドを公開', 'ワールド制作者'],
+weak: ['unity', 'bakery', 'lightmap', 'ライティング', 'occlusion', 'community labs', 'ワールド制作中', 'udon', '烘焙', '场景搭建', 'ライトベイク'] },
+{ id: 'gimmick', name: '机关/插件',
+strong: ['ギミック制作', 'udon制作', 'u#開発', 'ツール制作', 'シェーダー制作', '插件作者', '机关制作', '工具开发', 'gimmick creator', 'ギミック作りました', 'ギミック公開', 'udonsharp', 'ギミック作者'],
+weak: ['udon', 'u#', 'hlsl', 'shader', 'osc', 'vrcfury', 'unitypackage', 'github', '脚本', '插件', 'シェーダー', 'ギミック'] },
+{ id: 'booth', name: 'Booth创作者',
+strong: ['boothショップ', 'booth運営', 'booth出店', 'booth店主', 'booth作者', 'booth创作者', '販売開始', '新作リリース', '上架booth', 'boothにて販売', 'boothで販売', 'booth販売中'],
+weak: ['booth', '販売中', 'セール', '出品', 'ショップ', 'store', '配布', '贩卖', '商店', 'テクスチャ販売', '小物販売', '販売'] },
+{ id: 'explorer', name: '世界介绍',
+strong: ['ワールド紹介', 'vrcワールド紹介', 'ワールド巡り', '世界介绍', '地图推荐', 'world explorer', 'world reviewer', 'ワールドレビュー', 'おすすめワールド紹介', 'ワールド紹介アカウント'],
+weak: ['おすすめワールド', 'ワールドまとめ', '風景紹介', '每日世界', '探图', 'world hopping', '絶景', '景色が綺麗', 'ワールド巡り'] },
+{ id: 'host', name: '活动主催',
+strong: ['イベント主催', '主催イベント', '集会主催', 'クラブ運営', 'バー主催', '活动主催', '活动主办', '活动策划', 'event organizer', '主催者', '主催してます', '主催しています', 'イベントを主催'],
+weak: ['運営', 'スタッフ', 'キャスト', 'タイムテーブル', '開催', '企画', 'インスタンス主', '接待', '场控', 'staff', 'host', '主催'] },
+{ id: 'djvj', name: 'DJ/VJ',
+strong: ['vrdj', 'vrchat dj', 'vrc dj', 'vrvj', '仮想dj', 'dj出演', '出演します'],
+weak: ['dj', 'vj', 'b2b', 'タイムテーブル', '出演', 'セットリスト', 'rekordbox', 'traktor', 'mix', '演出', 'live'] },
+{ id: 'photo', name: '摄影',
+strong: ['vrc摄影', 'vrchat写真', '仮想カメラマン', 'vrcカメラマン', 'virtual photographer', 'vrc photography', '写真垢'],
+weak: ['ポートレート', '撮影依頼', '被写体', '构图', '调色', 'lightroom', 'レンズ', 'シャッター', 'photo', '撮影', '写真'] },
+];
+for (const r of VRC_ROLES) { r.strongC = compileWords(r.strong); r.weakC = compileWords(r.weak); }
+const CREATOR_ROLE_IDS = new Set(['model', 'world', 'gimmick', 'booth']);
+const CONSUME_WORDS = ['買った', '購入', 'お迎え', '着てみた', '欲しい', '買いました', 'bought', '入手', '买了', '行ってきた', '遊びに行った', '綺麗だった', '撮影してきた', 'visited', 'went to', '去玩了', '参加してきた', '楽しかった', '見学', '行きたい', 'attended', '着せ替え', '改変記録'];
+const PRODUCE_WORDS = ['制作', '作った', '公開', '販売', 'リリース', '出品', '開発', '作りました', '公開しました', '制作中', 'wip', '自作', 'created', 'built', '做了', '上架'];
+const CONSUME_C = compileWords(CONSUME_WORDS);
+const PRODUCE_C = compileWords(PRODUCE_WORDS);
+
 const RESERVED_PATHS = new Set([
 'i', 'home', 'explore', 'notifications', 'messages', 'search', 'hashtag',
 'compose', 'settings', 'tos', 'privacy', 'jobs', 'lists', 'communities',
@@ -142,21 +176,22 @@ fg: typeof val?.fg === 'boolean'? val.fg: null,
 ca: (typeof val?.ca === 'number' && Number.isFinite(val.ca) && val.ca > 0 && val.ca < 8.64e15)? val.ca: null,
 sc: num(val?.sc),
 bt: val?.bt === true, ba: val?.ba === true, bv: val?.bv === true, bd: val?.bd === true,
+rb: (val?.rb && typeof val.rb === 'object')? Object.fromEntries(Object.entries(val.rb).filter(([k, v]) => VRC_ROLES.some((r) => r.id === k) && (v === 1 || v === 2))): {},
 s: [], p: [], q: [], r: [], o: [],
 };
 const seen = new Set();
-const push = (id, k, bits, len) => {
+const push = (id, k, bits, len, sm, wm) => {
 if (!VALID_KINDS.has(k) || typeof id!== 'string' ||!id || seen.has(id)) return;
 seen.add(id); rec[k].push(id);
-rec.o.push({ id, k, bits: (typeof bits === 'number' && bits > 0)? bits: 0, len: (typeof len === 'number' && len > 0)? len: 0});
+rec.o.push({ id, k, bits: (typeof bits === 'number' && bits > 0)? bits: 0, len: (typeof len === 'number' && len > 0)? len: 0, sm: (typeof sm === 'number' && sm > 0)? sm: 0, wm: (typeof wm === 'number' && wm > 0)? wm: 0});
 };
 // v2.2 格式: o 是 "k+id:bits:len"; v2.1 格式: "k+id"; v2.0 格式: {id,k} 对象
 if (Array.isArray(val?.o)) {
 for (const it of val.o.slice(-MAX_TWEETS_PER_USER)) {
 if (typeof it === 'string') {
-const [head, b, l] = it.split(':');
-push(head.slice(1), head[0], parseInt(b, 10) || 0, parseInt(l, 10) || 0);
-} else if (it && typeof it === 'object') push(it.id, it.k, 0, 0);
+const [head, b, l, smx, wmx] = it.split(':');
+push(head.slice(1), head[0], parseInt(b, 10) || 0, parseInt(l, 10) || 0, parseInt(smx, 10) || 0, parseInt(wmx, 10) || 0);
+} else if (it && typeof it === 'object') push(it.id, it.k, 0, 0, 0, 0);
 }
 }
 if (rec.o.length === 0) { // 更旧格式兜底: 从 s/p/q/r 重建
@@ -179,8 +214,8 @@ if (typeof k === 'string' && v && typeof v === 'object') userStore.set(k.toLower
 
 function serializeStore(limit) {
 return Array.from(userStore.entries()).slice(-limit).map(([k, v]) => [k, {
-f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined,
-o: v.o.map((it) => it.k + it.id + ((it.bits || it.len)? `:${it.bits || 0}:${it.len || 0}`: '')),
+f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined, rb: (v.rb && Object.keys(v.rb).length)? v.rb: undefined,
+o: v.o.map((it) => it.k + it.id + ((it.bits || it.len || it.sm || it.wm)? `:${it.bits || 0}:${it.len || 0}:${it.sm || 0}:${it.wm || 0}`: '')),
 }]);
 }
 let saveTimer = null;
@@ -199,7 +234,7 @@ function getOrCreateRecord(screenName) {
 const key = screenName.toLowerCase();
 let rec = userStore.get(key);
 if (rec) userStore.delete(key); // LRU：摸过的挪到最后
-else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, s: [], p: [], q: [], r: [], o: []};
+else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, rb: {}, s: [], p: [], q: [], r: [], o: []};
 userStore.set(key, rec);
 while (userStore.size > MAX_USERS) userStore.delete(userStore.keys().next().value);
 return rec;
@@ -217,6 +252,7 @@ if (typeof meta.bioTech === 'boolean') rec.bt = meta.bioTech;
 if (typeof meta.bioAcg === 'boolean') rec.ba = meta.bioAcg;
 if (typeof meta.bioVrc === 'boolean') rec.bv = meta.bioVrc;
 if (typeof meta.bioDj === 'boolean') rec.bd = meta.bioDj;
+if (meta.bioRoles && typeof meta.bioRoles === 'object') rec.rb = meta.bioRoles;
 scheduleSave();
 }
 
@@ -226,7 +262,7 @@ if (!shortId) return;
 const rec = getOrCreateRecord(screenName);
 if (rec.s.includes(shortId) || rec.p.includes(shortId) || rec.q.includes(shortId) || rec.r.includes(shortId)) return;
 rec[kind].push(shortId);
-rec.o.push({ id: shortId, k: kind, bits: feats?.bits || 0, len: feats?.len || 0});
+rec.o.push({ id: shortId, k: kind, bits: feats?.bits || 0, len: feats?.len || 0, sm: feats?.sm || 0, wm: feats?.wm || 0});
 while (rec.o.length > MAX_TWEETS_PER_USER) {
 const oldest = rec.o.shift();
 const arrRef = oldest && rec[oldest.k];
@@ -273,7 +309,14 @@ if (host === 'mixcloud.com' || host === 'soundcloud.com' || host.endsWith('.mixc
 if (vrcDomain || wordIn(VRC_STRONG_C, lower) || (countDistinctWords(VRC_WEAK_C, lower) >= 2 && wordIn(VRC_CORE_C, lower))) bits |= 128;
 if (djDomain || wordIn(DJ_STRONG_C, lower) || countDistinctWords(DJ_WEAK_C, lower) >= 2) bits |= 256;
 const len = text.replace(/https?:\/\/\S+/g, '').replace(/@\w+/g, '').trim().length;
-return { bits, len};
+// 子角色命中掩码: 强命中 sm / 弱凑对 wm; 只有消费动词没有创作动词时, 创作者角色的弱命中作废
+let sm = 0, wm = 0;
+const consumeOnly = wordIn(CONSUME_C, lower) && !wordIn(PRODUCE_C, lower);
+VRC_ROLES.forEach((role, i) => {
+if (wordIn(role.strongC, lower)) sm |= (1 << i);
+else if (countDistinctWords(role.weakC, lower) >= 2 && !(consumeOnly && CREATOR_ROLE_IDS.has(role.id))) wm |= (1 << i);
+});
+return { bits, len, sm, wm};
 }
 
 // ---------- 1. 被动收割：递归解析 X API 响应 ----------
@@ -303,7 +346,7 @@ const createdRaw = node.core?.created_at?? node.legacy?.created_at;
 const createdMs = typeof createdRaw === 'string'? Date.parse(createdRaw): NaN;
 const statuses = typeof node.legacy?.statuses_count === 'number'? node.legacy.statuses_count: undefined;
 // bio 信号: 只存「命中技术/ACG/VRChat/DJ」标记, 不存简介原文。bio 只当助推器, 不单独定标签。
-let bioTech, bioAcg, bioVrc, bioDj;
+let bioTech, bioAcg, bioVrc, bioDj, bioRoles;
 const desc = node.legacy?.description;
 if (typeof desc === 'string') {
 const dl = desc.toLowerCase();
@@ -319,6 +362,19 @@ bioTech = dTech || wordIn(TECH_STRONG_C, dl) || countDistinctWords(TECH_WEAK_C, 
 bioAcg = dAcg || wordIn(ACG_STRONG_C, dl) || countDistinctWords(ACG_WEAK_C, dl) >= 2;
 bioVrc = wordIn(VRC_STRONG_C, dl) || (countDistinctWords(VRC_WEAK_C, dl) >= 2 && wordIn(VRC_CORE_C, dl)) || dl.includes('vrc.group');
 bioDj = wordIn(DJ_STRONG_C, dl) || countDistinctWords(DJ_WEAK_C, dl) >= 2;
+// 子角色 bio 等级: 强命中=2, 弱凑对=1; bio 里的 *.booth.pm 商店链接直接给 Booth 强命中
+bioRoles = {};
+for (const role of VRC_ROLES) {
+if (wordIn(role.strongC, dl)) bioRoles[role.id] = 2;
+else if (countDistinctWords(role.weakC, dl) >= 2) bioRoles[role.id] = 1;
+}
+let boothHost = false;
+const allLinkUrls = [...dUrls, ...((node.legacy?.entities?.url?.urls) || [])];
+for (const u of allLinkUrls) {
+const host = (u?.expanded_url || '').toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+if (host.endsWith('.booth.pm')) boothHost = true;
+}
+if (boothHost) bioRoles.booth = 2;
 }
 if (hasCounts || followedBy!== null || followingThem!== null ||!Number.isNaN(createdMs) || statuses!== undefined || bioTech!== undefined) {
 upsertUserMeta(userScreenName, {
@@ -327,7 +383,7 @@ following: hasCounts? following: undefined,
 followedBy, followingThem,
 createdAtMs: createdMs,
 statuses,
-bioTech, bioAcg, bioVrc, bioDj,
+bioTech, bioAcg, bioVrc, bioDj, bioRoles,
 });
 }
 cacheProfile(userScreenName, node.core?.name ?? node.legacy?.name, typeof desc === 'string'? desc: undefined);
@@ -502,7 +558,7 @@ lenSum += it.len || 0;
 }
 }
 const colors = { '抽奖/福利': '#dc2626', '外链/引流': '#ea580c', '技术/开发': '#0369a1', 'ACG/游戏': '#db2777', 'VRChat/DJ': '#6d28d9', 'VRChat': '#7c3aed', 'DJ/音乐': '#c026d3'};
-let badge = null, tendency = null;
+let badge = null, tendency = null, badge2 = null, roles = [];
 if (n >= 15 && lot >= 5 && lot / n >= 0.30) badge = '抽奖/福利';
 else if (m >= 15 && ext / m >= 0.5 && (lure / m >= 0.2 || msg / m >= 0.3)) badge = '外链/引流';
 else {
@@ -519,10 +575,29 @@ if (m >= 15 && hits >= 5 && rate >= 0.25) return 'badge';
 if (m >= 10 && hits >= 3 && rate >= 0.15) return 'tendency';
 return null;
 };
-// 特化类别 VRChat/DJ 优先于泛化的技术/ACG; 两系都命中时合并为 VRChat/DJ
 const vrcT = tier(vrc, rec.bv), djT = tier(dj, rec.bd);
+// 第二层子角色打分: bio 强=4 / 弱=1.5, 帖子强命中=2 / 弱凑对=0.5 (帖子贡献封顶 6); >=4 贴标签 (bio 强命中单独即可), >=3 给倾向
+const gateOpen = Boolean(vrcT || djT || rec.bv || rec.bd);
+if (gateOpen) {
+roles = VRC_ROLES.map((role, i) => {
+let sc = rec.rb?.[role.id] === 2? 4: rec.rb?.[role.id] === 1? 1.5: 0;
+let tweetScore = 0;
+for (const it of rec.o) {
+if (it.k !== 's' && it.k !== 'q') continue;
+if (it.sm & (1 << i)) tweetScore += 2;
+else if (it.wm & (1 << i)) tweetScore += 0.5;
+}
+return { id: role.id, name: role.name, score: sc + Math.min(6, tweetScore) };
+}).filter((r) => r.score >= 3).sort((a, b) => b.score - a.score);
+}
 let specName = null, specTier = null;
-if (vrcT && djT) { specName = 'VRChat/DJ'; specTier = (vrcT === 'badge' || djT === 'badge')? 'badge': 'tendency'; }
+const roleBadges = roles.filter((r) => r.score >= 4);
+if (roleBadges.length) {
+specName = 'VRChat·' + roleBadges[0].name; specTier = 'badge';
+if (roleBadges[1] && roleBadges[1].id !== 'booth') badge2 = roleBadges[1].name; // Booth 当副职只进悬停, 不占 chip
+} else if (roles.length) {
+specName = 'VRChat·' + roles[0].name; specTier = 'tendency';
+} else if (vrcT && djT) { specName = 'VRChat/DJ'; specTier = (vrcT === 'badge' || djT === 'badge')? 'badge': 'tendency'; }
 else if (vrcT) { specName = 'VRChat'; specTier = vrcT; }
 else if (djT) { specName = 'DJ/音乐'; specTier = djT; }
 const cands = [
@@ -534,9 +609,10 @@ const hitBadge = cands.find((c) => c[1] === 'badge');
 const hitTend = cands.find((c) => c[1] === 'tendency');
 if (hitBadge) badge = hitBadge[0];
 else if (hitTend) tendency = hitTend[0];
+if (!badge || badge !== specName) badge2 = null;
 }
 if (!badge &&!tendency && m >= 25 && n > 0 && rec.s.length / n >= 0.6 && ext / m <= 0.1) tendency = '日常/随记';
-return { badge, tendency, color: badge? colors[badge]: '#64748b', m, n, mediaRate: m > 0? med / m: 0, avgLen: m > 0? lenSum / m: 0};
+return { badge, badge2, tendency, roles, color: badge? (colors[badge] || '#6d28d9'): '#64748b', m, n, mediaRate: m > 0? med / m: 0, avgLen: m > 0? lenSum / m: 0};
 }
 
 function ageInfo(rec) {
@@ -565,6 +641,9 @@ lines.push(`📝 形式: 样本不足（${n}/5，多刷一会儿他的帖子）`
 }
 if (content && content.badge) lines.push(`🏷 内容: ${content.badge}（样本${content.m}条自发/引用帖估算）`);
 else if (content && content.tendency) lines.push(`🏷 内容倾向: ${content.tendency}（样本偏少或仅作参考，估算）`);
+if (content && content.roles && content.roles.length) {
+lines.push('🎭 VRC角色: ' + content.roles.map((r) => `${r.name}(${r.score.toFixed(1)})`).join(' · '));
+}
 if (content && content.m >= 10 && content.mediaRate >= 0.65 && content.avgLen <= 40) {
 lines.push(`🖼 发帖形式: 图多字少（带图/视频 ${Math.round(content.mediaRate * 100)}% · 平均 ${Math.round(content.avgLen)} 字）`);
 }
@@ -663,11 +742,13 @@ scheduleRender();
 
 const AI_CATEGORIES = ['VRChat/虚拟社交', 'DJ/音乐活动', '视觉/设计创作', '技术/开发', 'ACG/二次元', '生活/日常', '资讯/商业', '其他/信息不足'];
 function buildAiMessages(cache, handle) {
-const system = '你是一个 X (推特) 账号画像分析师。根据账号的显示名、简介和最近帖子, 判断这个账号主要在做什么。'
+let system = '你是一个 X (推特) 账号画像分析师。根据账号的显示名、简介和最近帖子, 判断这个账号主要在做什么。'
 + '只输出 JSON, 不要任何其他文字: {"primary":"主类别","secondary":["副类别",...],"summary":"一句话画像","confidence":"high|medium|low","reason":"一句判定依据"}\n'
 + '主类别必须从这些里选一个: ' + AI_CATEGORIES.join(' / ') + '。副类别 0-2 个, 可同表选择也可自由短词。\n'
 + 'summary 是 8-18 个汉字的一句话画像, 用・分隔复合身份 (例: "VRDJ・活动主办・平面设计"、"VRC世界制作・着色器开发"), 要具体, 不要空话。';
+system += '\n若主类别是 VRChat/虚拟社交 或 DJ/音乐活动, summary 里要带具体子角色, 从这些标准词里选: 模型作者、世界作者、机关/插件、Booth创作者、世界介绍、活动主催、DJ/VJ、摄影、一般住民。不要自创近义词。';
 const user = '账号: @' + handle + '\n显示名: ' + (cache.name || '(未知)') + '\n简介: ' + (cache.bio || '(无)')
++ (cache.hint? '\n本地规则参考 (仅供参考, 你可推翻): ' + cache.hint: '')
 + '\n最近帖子样本:\n' + cache.texts.slice(-10).map((t, i) => (i + 1) + '. ' + t).join('\n');
 return { system, user };
 }
@@ -730,6 +811,12 @@ let cfg = aiConfig();
 if (!cfg) { setupAi(); cfg = aiConfig(); if (!cfg) return; }
 const key = handle.toLowerCase();
 const cache = textCache.get(key);
+const recForHint = userStore.get(key);
+if (cache && recForHint) {
+const cc = computeContent(recForHint);
+if (cc.roles && cc.roles.length) cache.hint = '候选子角色 ' + cc.roles.map((r) => r.name).join('、');
+else if (cc.badge) cache.hint = '本地分类 ' + cc.badge;
+}
 if (!cache || cache.texts.length < 3) {
 alert('这个人内存里的帖子样本只有 ' + (cache? cache.texts.length: 0) + ' 条 (需要至少 3 条)。\n先点「自动攒样本」或在本页多滚动一会儿, 再回来点 AI 画像。\n(样本只存内存, 刷新页面会清空)');
 return;
@@ -968,7 +1055,7 @@ if (!hasFF &&!styleVisible &&!content.badge &&!aiResults.has(key) &&!isMass &&!i
 
 const ffLabel = hasFF? 'FF' + formatFF(rec.f, rec.fr): '';
 const aiSig = aiResults.get(key);
-const sig = [key, ffLabel, styleVisible? style.label: '', content.badge || '', aiSig? 'ai:' + aiSig.summary: '', isMass? 'm': '', isNew? 'n' + ai.ageDays: '', isVeteran? 'v' + Math.floor(ai.ageYears): '', isOneway? 'o': '', rec.fb].join('|');
+const sig = [key, ffLabel, styleVisible? style.label: '', content.badge || '', content.badge2 || '', aiSig? 'ai:' + aiSig.summary: '', isMass? 'm': '', isNew? 'n' + ai.ageDays: '', isVeteran? 'v' + Math.floor(ai.ageYears): '', isOneway? 'o': '', rec.fb].join('|');
 let container = hostContainers.get(t.host);
 if (container &&!container.isConnected) container = null;
 if (container && container.dataset.sig === sig && container.parentElement === t.targetRow) {
@@ -993,6 +1080,7 @@ container.textContent = '';
 if (hasFF) container.appendChild(badgeSpan(ffLabel, ffColor(rec.f, rec.fr)));
 if (styleVisible) container.appendChild(badgeSpan(style.label, style.color, style.tentative? 'opacity:.75;': ''));
 if (content.badge) container.appendChild(badgeSpan(content.badge, content.color));
+if (content.badge2) container.appendChild(badgeSpan(content.badge2, '#6d28d9'));
 const aiR = aiResults.get(key);
 if (aiR) container.appendChild(badgeSpan('AI ' + (aiR.summary.length > 14? aiR.summary.slice(0, 14) + '…': aiR.summary), '#0f766e'));
 if (isMass) container.appendChild(badgeSpan('关注过多', '#be123c'));
@@ -1072,7 +1160,7 @@ const ffTxt = hasFF? formatFF(rec.f, rec.fr): '-';
 const countsTxt = hasFF? `粉丝 ${rec.f.toLocaleString()} / 关注 ${rec.fr.toLocaleString()}`: '粉丝/关注数还没收割到（在本页停留或刷新一下）';
 const relTxt = typeof rec.fb === 'boolean'? (rec.fb? '对方已回关你' + (rec.fg? ' · 互关': ''): '对方没有回关你' + (rec.fg? ' · 你单向关注': '')): '回关关系：不明（不靠猜显示）';
 const styleTxt = style? (style.insufficient? `样本不足（${style.allTotal}/5）`: `${style.label}（样本${style.allTotal}条: 自发${rec.s.length} / 回复${rec.p.length} / 引用${rec.q.length} / 转推${rec.r.length}）`): '暂无样本（多刷一会儿这个人的帖子就会有）';
-const contentTxt = content.badge? `${content.badge}（估算，样本${content.m}条）`: content.tendency? `倾向 ${content.tendency}（估算，仅供参考）`: '暂无明显倾向';
+const contentTxt = content.badge? `${content.badge}${content.badge2? ' + ' + content.badge2: ''}（估算，样本${content.m}条）`: content.tendency? `倾向 ${content.tendency}（估算，仅供参考）`: '暂无明显倾向';
 let createdTxt = '不明';
 if (typeof rec.ca === 'number' && ai) {
 const d = new Date(rec.ca);
