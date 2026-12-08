@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.7.1
+// @version 2.8.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -66,6 +66,7 @@ const PW = (typeof unsafeWindow !== 'undefined')? unsafeWindow: window;
 
 // ---------- 常量 / 阈值 ----------
 const STORAGE_KEY = 'xac_v2_stats_v1';
+const FEATURE_VER = 1; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
 const MAX_USERS = 1500;
 const MAX_TWEETS_PER_USER = 70;
 const RT_HIGH = 0.60;
@@ -209,6 +210,15 @@ for (const [k, v] of parsed) {
 if (typeof k === 'string' && v && typeof v === 'object') userStore.set(k.toLowerCase(), normalizeRecord(v));
 }
 }
+}
+} catch (_) {}
+
+// 规则升级时作废旧样本特征: 样本特征是收割当场按当时规则算的, 不作废就永远用旧口径 (用户资料保留, 样本重新攒)
+try {
+if (parseInt(localStorage.getItem('xac_feat_ver') || '0', 10) !== FEATURE_VER) {
+for (const rec of userStore.values()) { rec.s = []; rec.p = []; rec.q = []; rec.r = []; rec.o = []; }
+localStorage.setItem('xac_feat_ver', String(FEATURE_VER));
+localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeStore(MAX_USERS)));
 }
 } catch (_) {}
 
@@ -750,6 +760,7 @@ card.innerHTML = '<div style="font-size:15px;font-weight:700;">⚙ AI 一句话�
 + `<label style="${label}">服务商</label><select id="xac-set-provider" style="${input}">`
 + Object.entries(AI_PROVIDERS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('') + '</select>'
 + `<label style="${label}">API Key</label><input id="xac-set-key" type="password" autocomplete="off" placeholder="粘贴你的 API Key" style="${input}">`
++ `<div id="xac-set-keyhelp" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
 + `<label style="${label}">模型</label><input id="xac-set-model" list="xac-model-list" style="${input}"><datalist id="xac-model-list"></datalist>`
 + `<div id="xac-set-hint" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
 + '<div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">'
@@ -762,6 +773,12 @@ const sel = card.querySelector('#xac-set-provider');
 const keyIn = card.querySelector('#xac-set-key');
 const modelIn = card.querySelector('#xac-set-model');
 const hint = card.querySelector('#xac-set-hint');
+const keyHelp = card.querySelector('#xac-set-keyhelp');
+const KEY_HELP = {
+deepseek: { url: 'https://platform.deepseek.com/api_keys', text: 'DeepSeek 开放平台 → API keys → 新建。需充值少量余额 (几块钱能用很久)。' },
+gemini: { url: 'https://aistudio.google.com/apikey', text: 'Google AI Studio → Get API key, 用 Google 账号登录即可, 有免费额度, 新手最推荐。' },
+openai: { url: 'https://platform.openai.com/api-keys', text: 'OpenAI Platform → API keys → 新建。需绑卡或充值后才能调用。' },
+};
 const list = card.querySelector('#xac-model-list');
 const MODEL_SUGGESTIONS = { deepseek: ['deepseek-chat', 'deepseek-reasoner'], gemini: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'], openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'] };
 function syncProvider(keepModel) {
@@ -769,6 +786,8 @@ const pv = AI_PROVIDERS[sel.value];
 list.innerHTML = MODEL_SUGGESTIONS[sel.value].map((m) => `<option value="${m}">`).join('');
 if (!keepModel) modelIn.value = pv.defModel;
 hint.textContent = '默认模型: ' + pv.defModel + ' (可改成你账号可用的其他模型)';
+const kh = KEY_HELP[sel.value];
+keyHelp.innerHTML = '去哪拿 Key: <a href="' + kh.url + '" target="_blank" rel="noopener" style="color:#2563eb;">' + kh.url.replace('https://', '') + '</a><br>' + kh.text;
 }
 sel.value = cur.provider in AI_PROVIDERS? cur.provider: 'deepseek';
 keyIn.value = cur.apiKey || '';
