@@ -45,7 +45,7 @@ code += 'for (const r of VRC_ROLES) { r.strongC = compileWords(r.strong); r.weak
 for (const fn of ['escapeRegExp', 'compileWords', 'wordIn', 'countDistinctWords', 'normalizeRecord', 'serializeStore', 'serializeRecordValue',
   'getOrCreateRecord', 'upsertUserMeta', 'recordTweetSample', 'cmpTweetId', 'catBits', 'tweetFeatures', 'computeContent',
   'escapeHtml', 'parseAiJson', 'mergeRecord', 'aiFallbackLabel', 'xacPrefs', 'savePrefs']) code += extractFn(fn) + '\n';
-code += 'globalThis.__x = { tweetFeatures, computeContent, upsertUserMeta, getOrCreateRecord, recordTweetSample, escapeHtml, parseAiJson, mergeRecord, aiFallbackLabel, savePrefs, userStore, aiResults };\n';
+code += 'globalThis.__x = { tweetFeatures, computeContent, upsertUserMeta, getOrCreateRecord, recordTweetSample, escapeHtml, parseAiJson, mergeRecord, aiFallbackLabel, savePrefs, xacPrefs, userStore, aiResults };\n';
 eval(code);
 const X = globalThis.__x;
 
@@ -137,6 +137,14 @@ eq(X.aiFallbackLabel('x1'), null, 'fallback-null');
   const f = X.tweetFeatures({ full_text: '麻雀アセット「○○」をリリースしました。boothリンクはリプライに', entities: { urls: [] } });
   for (let i = 0; i < 12; i++) { rec.s.push(String(8000 + i)); rec.o.push({ id: String(8000 + i), k: 's', bits: f.bits, len: f.len, sm: f.sm, wm: f.wm }); }
   eq(X.computeContent(rec).badge, 'VRChat·机关/插件', 'duki-notice-creator');
+}
+
+// ---- 自动识别偏好 (v3.9) ----
+{
+  X.savePrefs({ dim: true, packs: {}, autoAi: true });
+  eq(X.xacPrefs().autoAi, true, 'pref-autoai-on');
+  X.savePrefs({ dim: true, packs: {}, autoAi: false });
+  eq(X.xacPrefs().autoAi, false, 'pref-autoai-off');
 }
 
 console.log(`TESTS PASS ${pass} FAIL ${fail}`);
