@@ -109,6 +109,8 @@ globalThis.aiResults.set('dog', { primary: '生活/日常', secondary: ['宠物�
 eq(X.aiFallbackLabel('dog'), '宠物分享', 'fallback-secondary');
 globalThis.aiResults.set('x1', { primary: '其他/信息不足', secondary: [], summary: '' });
 eq(X.aiFallbackLabel('x1'), null, 'fallback-null');
+globalThis.aiResults.set('lowc', { primary: 'VRChat/虚拟社交', secondary: ['模型作者'], summary: 'VRC模型作者', confidence: 'low' });
+eq(X.aiFallbackLabel('lowc'), null, 'fallback-low-confidence-blocked');
 
 // ---- 跨标签合并 (v3.7) ----
 {
