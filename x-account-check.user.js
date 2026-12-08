@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.6.1
+// @version 2.6.2
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -1210,6 +1210,7 @@ if (!after ||!after.parentElement) return;
 if (old) {
 old.innerHTML = html;
 if (old.previousElementSibling!== after) after.insertAdjacentElement('afterend', old);
+wirePanelButtons(handle);
 return;
 }
 const panel = document.createElement('div');
@@ -1217,6 +1218,11 @@ panel.id = PANEL_ID;
 panel.style.marginTop = '8px';
 panel.innerHTML = html;
 after.insertAdjacentElement('afterend', panel);
+wirePanelButtons(handle);
+}
+
+// innerHTML 重建后按钮监听会丢失, 新建和更新两条路径都要重新绑
+function wirePanelButtons(handle) {
 const hvBtn = document.getElementById('xac-harvest-btn');
 if (hvBtn) hvBtn.onclick = () => { if (autoHarvest) stopAutoHarvest(false); else startAutoHarvest(handle); };
 const aiBtn = document.getElementById('xac-ai-btn');
