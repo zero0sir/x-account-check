@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.7.0
+// @version 3.8.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -18,6 +18,7 @@
 // @connect openrouter.ai
 // @connect api.siliconflow.cn
 // @connect open.bigmodel.cn
+// @grant GM_addValueChangeListener
 // @run-at document-start
 // @noframes
 // @updateURL https://github.com/zero0sir/x-account-check/releases/latest/download/x-account-check.user.js
@@ -72,7 +73,7 @@ const PW = (typeof unsafeWindow !== 'undefined')? unsafeWindow: window;
 
 // ---------- 常量 / 阈值 ----------
 const STORAGE_KEY = 'xac_v2_stats_v1';
-const FEATURE_VER = 4; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
+const FEATURE_VER = 5; // tweetFeatures/角色规则变更时 +1, 触发旧样本特征作废重攒
 const MAX_USERS = 1500;
 const MAX_TWEETS_PER_USER = 70;
 const RT_HIGH = 0.60;
@@ -119,6 +120,18 @@ const FIN_STRONG = ['股票', '股市', 'a股', '港股', '美股', '基金定�
 const FIN_WEAK = ['投资', '理财', '基金', '行情', '涨停', '跌停', '仓位', '收益', '牛市', '熊市', 'k线', '日経平均', '株価', '円安', '円高', 'ドル円', '金利', '利上げ', '決算', '銘柄', '指数'];
 const SPORT_STRONG = ['jリーグ', 'プロ野球', '大リーグ', 'nba', 'プレミアリーグ', 'ワールドカップ', '世界杯', '英超', '西甲', '德甲', '意甲', '欧冠', '箱根駅伝', 'サッカー日本代表', '野球観戦'];
 const SPORT_WEAK = ['比赛', '进球', '球迷', '联赛', '冠军', '决赛', '主场', '客场', '選手', '試合', '優勝', 'リーグ', '応援', '観戦', 'スタジアム', '马拉松', '全场比赛', '比分'];
+const MOVIE_STRONG = ['影评人', '映画レビュー', '映画感想', '追剧博主', 'netflix', 'hulu', 'disney+', '纪录片博主', '票房', '試写会', 'ドラマ感想', 'ネトフリ', '看电影', '电影博主', '韩剧', '美剧', '日剧', '台剧'];
+const MOVIE_WEAK = ['电影', '电视剧', '剧集', '演员', '导演', '剧情', '续集', '映画', 'ドラマ', '俳優', '監督', '最終回', 'シーズン', '观影', '影院', '电影院', '剧透', '番剧电影'];
+const FOOD_STRONG = ['美食博主', '探店', 'グルメ垢', '料理垢', '做饭博主', '烘焙博主', 'お菓子作り', '食記', '吃货', 'レシピ公開', '料理研究', '饭拍', '飯テロ'];
+const FOOD_WEAK = ['好吃', '美味しい', '餐厅', '拉面', 'ラーメン', '寿司', '火锅', '烧烤', '焼肉', '蛋糕', 'ケーキ', '咖啡', 'コーヒー', '奶茶', '料理', '做饭', '自炊', 'レシピ', '美食', 'グルメ', 'ランチ', '甜点', 'デザート', 'スイーツ', '小吃'];
+const TRAVEL_STRONG = ['旅行博主', '旅游博主', '旅行垢', '旅垢', '旅行記', '旅游攻略', '旅行攻略', '背包客', '旅ブロガー', '环游世界', '一人旅', 'ワーケーション'];
+const TRAVEL_WEAK = ['旅行', '旅游', '出游', '景点', '酒店', '民宿', 'ホテル', '旅館', '温泉', '飛行機', '新幹線', '観光', '絶景', '机场', '航班', '机票', 'ドライブ', '電車旅', '打卡地'];
+const MOVIE_STRONG_C = compileWords(MOVIE_STRONG);
+const MOVIE_WEAK_C = compileWords(MOVIE_WEAK);
+const FOOD_STRONG_C = compileWords(FOOD_STRONG);
+const FOOD_WEAK_C = compileWords(FOOD_WEAK);
+const TRAVEL_STRONG_C = compileWords(TRAVEL_STRONG);
+const TRAVEL_WEAK_C = compileWords(TRAVEL_WEAK);
 const PET_STRONG_C = compileWords(PET_STRONG);
 const PET_WEAK_C = compileWords(PET_WEAK);
 const PHOTO_STRONG_C = compileWords(PHOTO_STRONG);
@@ -199,7 +212,7 @@ fg: typeof val?.fg === 'boolean'? val.fg: null,
 ca: (typeof val?.ca === 'number' && Number.isFinite(val.ca) && val.ca > 0 && val.ca < 8.64e15)? val.ca: null,
 sc: num(val?.sc),
 bt: val?.bt === true, ba: val?.ba === true, bv: val?.bv === true, bd: val?.bd === true,
-bn: val?.bn === true, bpe: val?.bpe === true, bph: val?.bph === true, bfi: val?.bfi === true, bsp: val?.bsp === true, rb: (val?.rb && typeof val.rb === 'object')? Object.fromEntries(Object.entries(val.rb).filter(([k, v]) => VRC_ROLES.some((r) => r.id === k) && (v === 1 || v === 2))): {},
+bn: val?.bn === true, bmv: val?.bmv === true, bfd: val?.bfd === true, btv: val?.btv === true, bpe: val?.bpe === true, bph: val?.bph === true, bfi: val?.bfi === true, bsp: val?.bsp === true, rb: (val?.rb && typeof val.rb === 'object')? Object.fromEntries(Object.entries(val.rb).filter(([k, v]) => VRC_ROLES.some((r) => r.id === k) && (v === 1 || v === 2))): {},
 s: [], p: [], q: [], r: [], o: [],
 };
 const seen = new Set();
@@ -223,22 +236,34 @@ for (const k of ['s', 'p', 'q', 'r']) if (Array.isArray(val?.[k])) for (const id
 return rec;
 }
 
+const GM_STORE_KEY = 'xac_store_v2';
+function readStoreRaw() {
+try { const g = GM_getValue(GM_STORE_KEY, ''); if (g) return g; } catch (_) {} // 主存储: Tampermonkey 隔离区 (不占 x.com 配额)
+try { return localStorage.getItem(STORAGE_KEY) || ''; } catch (_) { return ''; } // 旧版/降级镜像
+}
+function writeStoreRaw(json) {
+let ok = false;
+try { GM_setValue(GM_STORE_KEY, json); ok = true; } catch (_) {}
+try { localStorage.setItem(STORAGE_KEY, json); ok = true; } catch (_) {}
+return ok;
+}
+function loadStoreFromRaw(raw) {
+userStore.clear();
+if (!raw) return;
 try {
-const raw = localStorage.getItem(STORAGE_KEY);
-if (raw) {
 const parsed = JSON.parse(raw);
-if (Array.isArray(parsed)) {
-for (const [k, v] of parsed) {
+if (Array.isArray(parsed)) for (const [k, v] of parsed) {
 if (typeof k === 'string' && v && typeof v === 'object') userStore.set(k.toLowerCase(), normalizeRecord(v));
 }
-}
-}
 } catch (_) {}
+}
+loadStoreFromRaw(readStoreRaw());
+try { GM_addValueChangeListener(GM_STORE_KEY, (_k, _old, newVal, remote) => { if (remote) { loadStoreFromRaw(newVal || ''); dirtyUsers.clear(); scheduleRender(); } }); } catch (_) {} // 别的标签页存了新数据 → 本页同步
 
 // 规则升级时作废旧样本特征: 样本特征是收割当场按当时规则算的, 不作废就永远用旧口径 (用户资料保留, 样本重新攒)
 try {
 if (parseInt(localStorage.getItem('xac_feat_ver') || '0', 10) !== FEATURE_VER) {
-for (const rec of userStore.values()) { rec.s = []; rec.p = []; rec.q = []; rec.r = []; rec.o = []; rec.bt = false; rec.ba = false; rec.bv = false; rec.bd = false; rec.bn = false; rec.bpe = false; rec.bph = false; rec.bfi = false; rec.bsp = false; rec.rb = {}; }
+for (const rec of userStore.values()) { rec.s = []; rec.p = []; rec.q = []; rec.r = []; rec.o = []; rec.bt = false; rec.ba = false; rec.bv = false; rec.bd = false; rec.bn = false; rec.bpe = false; rec.bph = false; rec.bfi = false; rec.bsp = false; rec.bmv = false; rec.bfd = false; rec.btv = false; rec.rb = {}; }
 for (const k of userStore.keys()) markDirty(k);
 if (saveNow()) localStorage.setItem('xac_feat_ver', String(FEATURE_VER)); // 数据落盘成功后才写版本号, 防写失败后旧样本永久残留
 }
@@ -246,7 +271,7 @@ if (saveNow()) localStorage.setItem('xac_feat_ver', String(FEATURE_VER)); // 数
 
 function serializeRecordValue(v) {
 return {
-f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined, bn: v.bn || undefined, bpe: v.bpe || undefined, bph: v.bph || undefined, bfi: v.bfi || undefined, bsp: v.bsp || undefined, rb: (v.rb && Object.keys(v.rb).length)? v.rb: undefined,
+f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined, bv: v.bv || undefined, bd: v.bd || undefined, bn: v.bn || undefined, bmv: v.bmv || undefined, bfd: v.bfd || undefined, btv: v.btv || undefined, bpe: v.bpe || undefined, bph: v.bph || undefined, bfi: v.bfi || undefined, bsp: v.bsp || undefined, rb: (v.rb && Object.keys(v.rb).length)? v.rb: undefined,
 o: v.o.map((it) => it.k + it.id + ((it.bits || it.len || it.sm || it.wm)? `:${it.bits || 0}:${it.len || 0}:${it.sm || 0}:${it.wm || 0}`: '')),
 };
 }
@@ -271,7 +296,7 @@ return out;
 function saveNow() {
 if (!dirtyUsers.size) return true;
 let storedArr = [];
-try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { const pp = JSON.parse(raw); if (Array.isArray(pp)) storedArr = pp; } } catch (_) {}
+try { const raw = readStoreRaw(); if (raw) { const pp = JSON.parse(raw); if (Array.isArray(pp)) storedArr = pp; } } catch (_) {}
 const byKey = new Map(storedArr.filter((e) => Array.isArray(e) && typeof e[0] === 'string'));
 for (const key of dirtyUsers) {
 const rec = userStore.get(key);
@@ -285,9 +310,9 @@ dirtyUsers.clear();
 let arr = Array.from(byKey.entries());
 if (arr.length > MAX_USERS) arr = arr.slice(-MAX_USERS);
 for (let lim = arr.length; lim >= 200; lim = Math.floor(lim / 2)) {
-try { localStorage.setItem(STORAGE_KEY, JSON.stringify(arr.slice(-lim))); return true; } catch (_) {}
+if (writeStoreRaw(JSON.stringify(arr.slice(-lim)))) return true;
 }
-try { localStorage.setItem(STORAGE_KEY, JSON.stringify(arr.slice(-50))); return true; } catch (_) { return false; }
+return writeStoreRaw(JSON.stringify(arr.slice(-50)));
 }
 let saveTimer = null;
 function scheduleSave() {
@@ -301,7 +326,7 @@ function getOrCreateRecord(screenName) {
 const key = screenName.toLowerCase();
 let rec = userStore.get(key);
 if (rec) userStore.delete(key); // LRU：摸过的挪到最后
-else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, bn: false, bpe: false, bph: false, bfi: false, bsp: false, rb: {}, s: [], p: [], q: [], r: [], o: []};
+else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, bv: false, bd: false, bn: false, bpe: false, bph: false, bfi: false, bsp: false, bmv: false, bfd: false, btv: false, rb: {}, s: [], p: [], q: [], r: [], o: []};
 userStore.set(key, rec);
 while (userStore.size > MAX_USERS) userStore.delete(userStore.keys().next().value);
 return rec;
@@ -325,6 +350,9 @@ if (typeof meta.bioPet === 'boolean') rec.bpe = meta.bioPet;
 if (typeof meta.bioPhoto === 'boolean') rec.bph = meta.bioPhoto;
 if (typeof meta.bioFin === 'boolean') rec.bfi = meta.bioFin;
 if (typeof meta.bioSport === 'boolean') rec.bsp = meta.bioSport;
+if (typeof meta.bioMovie === 'boolean') rec.bmv = meta.bioMovie;
+if (typeof meta.bioFood === 'boolean') rec.bfd = meta.bioFood;
+if (typeof meta.bioTravel === 'boolean') rec.btv = meta.bioTravel;
 rec.rev = (rec.rev || 0) + 1;
 markDirty(screenName.toLowerCase());
 scheduleSave();
@@ -362,16 +390,29 @@ scheduleSave();
 }
 
 // ---------- 内容特征提取（收割当场算，不存原文） ----------
+// 类目注册表: 加新类目只需在这里加一行 + 词表 + bio 字段管道; pack=true 的是兴趣包 (默认关, 设置里启用)
+const CATEGORIES = [
+{ id: 'tech', name: '技术/开发', bit: 32, strongC: TECH_STRONG_C, weakC: TECH_WEAK_C, bioKey: 'bt' },
+{ id: 'acg', name: 'ACG/游戏', bit: 64, strongC: ACG_STRONG_C, weakC: ACG_WEAK_C, bioKey: 'ba' },
+{ id: 'vrc', name: 'VRChat', bit: 128, strongC: VRC_STRONG_C, weakC: VRC_WEAK_C, coreC: VRC_CORE_C, bioKey: 'bv' },
+{ id: 'dj', name: 'DJ/音乐', bit: 256, strongC: DJ_STRONG_C, weakC: DJ_WEAK_C, bioKey: 'bd' },
+{ id: 'pet', name: '宠物/萌宠', bit: 512, strongC: PET_STRONG_C, weakC: PET_WEAK_C, bioKey: 'bpe' },
+{ id: 'photo', name: '摄影/影像', bit: 1024, strongC: PHOTO_STRONG_C, weakC: PHOTO_WEAK_C, bioKey: 'bph' },
+{ id: 'fin', name: '财经/投资', bit: 2048, strongC: FIN_STRONG_C, weakC: FIN_WEAK_C, bioKey: 'bfi' },
+{ id: 'sport', name: '体育/运动', bit: 4096, strongC: SPORT_STRONG_C, weakC: SPORT_WEAK_C, bioKey: 'bsp', strictBadge: true },
+{ id: 'movie', name: '影视/娱乐', bit: 8192, strongC: MOVIE_STRONG_C, weakC: MOVIE_WEAK_C, bioKey: 'bmv', pack: true },
+{ id: 'food', name: '美食/料理', bit: 16384, strongC: FOOD_STRONG_C, weakC: FOOD_WEAK_C, bioKey: 'bfd', pack: true },
+{ id: 'travel', name: '旅行/出行', bit: 32768, strongC: TRAVEL_STRONG_C, weakC: TRAVEL_WEAK_C, bioKey: 'btv', pack: true },
+];
 function catBits(lower, text, techDomain, acgDomain, vrcDomain, djDomain) {
 let bits = 0;
-if (techDomain || wordIn(TECH_STRONG_C, lower) || countDistinctWords(TECH_WEAK_C, lower) >= 2 || /`[^`\n]{2,60}`/.test(text)) bits |= 32; // 反引号要成对 (代码片段), 单个是日文颜文字的一部分
-if (acgDomain || wordIn(ACG_STRONG_C, lower) || countDistinctWords(ACG_WEAK_C, lower) >= 2) bits |= 64;
-if (vrcDomain || wordIn(VRC_STRONG_C, lower) || (countDistinctWords(VRC_WEAK_C, lower) >= 2 && wordIn(VRC_CORE_C, lower))) bits |= 128;
-if (djDomain || wordIn(DJ_STRONG_C, lower) || countDistinctWords(DJ_WEAK_C, lower) >= 2) bits |= 256;
-if (wordIn(PET_STRONG_C, lower) || countDistinctWords(PET_WEAK_C, lower) >= 2) bits |= 512;
-if (wordIn(PHOTO_STRONG_C, lower) || countDistinctWords(PHOTO_WEAK_C, lower) >= 2) bits |= 1024;
-if (wordIn(FIN_STRONG_C, lower) || countDistinctWords(FIN_WEAK_C, lower) >= 2) bits |= 2048;
-if (wordIn(SPORT_STRONG_C, lower) || countDistinctWords(SPORT_WEAK_C, lower) >= 2) bits |= 4096;
+const dom = { tech: techDomain, acg: acgDomain, vrc: vrcDomain, dj: djDomain };
+for (const c of CATEGORIES) {
+let hit = Boolean(dom[c.id]) || wordIn(c.strongC, lower) || countDistinctWords(c.weakC, lower) >= 2;
+if (c.coreC) hit = Boolean(dom[c.id]) || wordIn(c.strongC, lower) || (countDistinctWords(c.weakC, lower) >= 2 && wordIn(c.coreC, lower));
+if (c.id === 'tech' && /`[^`\n]{2,60}`/.test(text)) hit = true; // 反引号要成对 (代码片段), 单个是日文颜文字的一部分
+if (hit) bits |= c.bit;
+}
 return bits;
 }
 function tweetFeatures(legacy) {
@@ -451,7 +492,7 @@ const createdRaw = node.core?.created_at?? node.legacy?.created_at;
 const createdMs = typeof createdRaw === 'string'? Date.parse(createdRaw): NaN;
 const statuses = typeof node.legacy?.statuses_count === 'number'? node.legacy.statuses_count: undefined;
 // bio 信号: 只存「命中技术/ACG/VRChat/DJ」标记, 不存简介原文。bio 只当助推器, 不单独定标签。
-let bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice, bioPet, bioPhoto, bioFin, bioSport;
+let bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice, bioPet, bioPhoto, bioFin, bioSport, bioMovie, bioFood, bioTravel;
 const desc = node.legacy?.description;
 if (typeof desc === 'string') {
 const dl = desc.toLowerCase();
@@ -485,6 +526,9 @@ bioPet = wordIn(PET_STRONG_C, dl) || countDistinctWords(PET_WEAK_C, dl) >= 2;
 bioPhoto = wordIn(PHOTO_STRONG_C, dl) || countDistinctWords(PHOTO_WEAK_C, dl) >= 2;
 bioFin = wordIn(FIN_STRONG_C, dl) || countDistinctWords(FIN_WEAK_C, dl) >= 2;
 bioSport = wordIn(SPORT_STRONG_C, dl) || countDistinctWords(SPORT_WEAK_C, dl) >= 2;
+bioMovie = wordIn(MOVIE_STRONG_C, dl) || countDistinctWords(MOVIE_WEAK_C, dl) >= 2;
+bioFood = wordIn(FOOD_STRONG_C, dl) || countDistinctWords(FOOD_WEAK_C, dl) >= 2;
+bioTravel = wordIn(TRAVEL_STRONG_C, dl) || countDistinctWords(TRAVEL_WEAK_C, dl) >= 2;
 const isAggregator = /まとめ|汇总|情报|资讯|カレンダー|日历/.test(dl);
 const hostSelf = /主催して|主催し|主催者です|主办人|我是主催/.test(dl);
 if (isAggregator && !hostSelf && bioRoles.host === 2) bioRoles.host = 1;
@@ -497,7 +541,7 @@ following: hasCounts? following: undefined,
 followedBy, followingThem,
 createdAtMs: createdMs,
 statuses,
-bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice, bioPet, bioPhoto, bioFin, bioSport,
+bioTech, bioAcg, bioVrc, bioDj, bioRoles, bioNotice, bioPet, bioPhoto, bioFin, bioSport, bioMovie, bioFood, bioTravel,
 });
 }
 cacheProfile(userScreenName, node.core?.name ?? node.legacy?.name, typeof desc === 'string'? desc: undefined);
@@ -665,7 +709,7 @@ return { typeName, label, color: colors[typeName], tentative, insufficient: fals
 
 function computeContent(rec) {
 const n = rec.o.length;
-let m = 0, lot = 0, ext = 0, lure = 0, msg = 0, tech = 0, acg = 0, med = 0, lenSum = 0, vrc = 0, dj = 0, pet = 0, pho = 0, fin = 0, spo = 0;
+let m = 0, lot = 0, ext = 0, lure = 0, msg = 0, tech = 0, acg = 0, med = 0, lenSum = 0, vrc = 0, dj = 0, pet = 0, pho = 0, fin = 0, spo = 0, mv = 0, fd = 0, tv = 0;
 for (const it of rec.o) {
 if (it.bits & 1) lot++;
 if (it.k === 's' || it.k === 'q') {
@@ -682,6 +726,9 @@ if (it.bits & 512) pet++;
 if (it.bits & 1024) pho++;
 if (it.bits & 2048) fin++;
 if (it.bits & 4096) spo++;
+if (it.bits & 8192) mv++;
+if (it.bits & 16384) fd++;
+if (it.bits & 32768) tv++;
 lenSum += it.len || 0;
 }
 }
@@ -740,8 +787,12 @@ const cands = [
 ['财经/投资', tier(fin, rec.bfi)],
 ['体育/运动', spoTier],
 ].filter((c) => c[0]);
+const prefsC = xacPrefs(); // 兴趣包默认关, 启用后才进候选 (样本一直在收, 开启立即生效)
+if (prefsC.packs.movie) cands.push(['影视/娱乐', tier(mv, rec.bmv)]);
+if (prefsC.packs.food) cands.push(['美食/料理', tier(fd, rec.bfd)]);
+if (prefsC.packs.travel) cands.push(['旅行/出行', tier(tv, rec.btv)]);
 // 泛类目之间按命中率竞争 (不再是固定优先级先到先得); 特化类 (VRChat/DJ) 保持优先
-const genStats = { '技术/开发': tech, 'ACG/游戏': acg, '宠物/萌宠': pet, '摄影/影像': pho, '财经/投资': fin, '体育/运动': spo };
+const genStats = { '技术/开发': tech, 'ACG/游戏': acg, '宠物/萌宠': pet, '摄影/影像': pho, '财经/投资': fin, '体育/运动': spo, '影视/娱乐': mv, '美食/料理': fd, '旅行/出行': tv };
 const pickBest = (want) => {
 let best = null;
 for (const [name, t] of cands) {
@@ -879,6 +930,15 @@ openrouter: { label: 'OpenRouter（有免费模型）', defModel: 'meta-llama/ll
 siliconflow: { label: '硅基流动（国内）', defModel: 'deepseek-ai/DeepSeek-V3' },
 zhipu: { label: '智谱GLM（国内·免费模型）', defModel: 'glm-4-flash' },
 };
+let _prefsCache = null;
+function xacPrefs() {
+if (_prefsCache) return _prefsCache;
+let p = { dim: true, packs: {} };
+try { const raw = JSON.parse(GM_getValue('xac_prefs', 'null')); if (raw && typeof raw === 'object') p = { dim: raw.dim !== false, packs: raw.packs || {} }; } catch (_) {}
+_prefsCache = p;
+return p;
+}
+function savePrefs(p) { _prefsCache = p; try { GM_setValue('xac_prefs', JSON.stringify(p)); } catch (_) {} }
 function aiLoadAll() {
 // 配置 v2: 每个服务商各存自己的 Key 和模型, 切换服务商不串。旧版单槽配置自动迁移
 let raw = null;
@@ -917,7 +977,13 @@ card.innerHTML = '<div style="font-size:15px;font-weight:700;">✦ AI 印象摘�
 + `<label style="${label}">API Key</label><input id="xac-set-key" type="password" autocomplete="off" placeholder="粘贴你的 API Key" style="${input}">`
 + `<div id="xac-set-keyhelp" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
 + `<label style="${label}">模型</label><select id="xac-set-model" style="${input}"></select><input id="xac-set-model-custom" placeholder="输入自定义模型名" style="${input};margin-top:6px;display:none;">`
-+ `<div id="xac-set-hint" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
+ + `<div id="xac-set-hint" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
++ `<div style="margin-top:14px;border-top:1px solid ${border};padding-top:10px;"><div style="font-weight:600;">本地偏好</div>`
++ `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;cursor:pointer;"><input type="checkbox" id="xac-pref-dim"> 调暗低质账号（低 FF / 转推为主）</label>`
++ `<div style="margin-top:8px;color:${sub};font-size:12px;">兴趣包（默认关；样本一直在收，开启立即生效，改动即存）</div>`
++ `<div style="display:flex;gap:14px;margin-top:4px;flex-wrap:wrap;"><label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" id="xac-pack-movie"> 影视/娱乐</label><label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" id="xac-pack-food"> 美食/料理</label><label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" id="xac-pack-travel"> 旅行/出行</label></div>`
++ `<div style="margin-top:12px;display:flex;gap:8px;"><button id="xac-export" style="padding:6px 12px;border-radius:999px;border:1px solid ${border};background:transparent;color:${fg};cursor:pointer;">导出数据</button><button id="xac-import" style="padding:6px 12px;border-radius:999px;border:1px solid ${border};background:transparent;color:${fg};cursor:pointer;">导入数据</button><input type="file" id="xac-import-file" accept="application/json" style="display:none;"></div>`
++ `<div style="color:${sub};font-size:12px;margin-top:4px;">导出含本地样本库与 AI 摘要（不含 API Key），可换设备导入。</div></div>`
 + '<div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">'
  + '<button id="xac-set-clear" style="padding:6px 12px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + sub + ';cursor:pointer;">清除配置</button>'
 + '<button id="xac-set-test" style="padding:6px 12px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + fg + ';cursor:pointer;">测试连接</button>'
@@ -967,6 +1033,47 @@ function close() { overlay.remove(); }
 overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
 card.querySelector('#xac-set-cancel').onclick = close;
 card.querySelector('#xac-set-clear').onclick = () => { try { GM_setValue('xac_ai_cfg', 'null'); } catch (_) {} close(); scheduleRender(); };
+const prefDimEl = card.querySelector('#xac-pref-dim');
+prefDimEl.checked = xacPrefs().dim !== false;
+const packEls = { movie: card.querySelector('#xac-pack-movie'), food: card.querySelector('#xac-pack-food'), travel: card.querySelector('#xac-pack-travel') };
+for (const [pid, el] of Object.entries(packEls)) el.checked = Boolean(xacPrefs().packs[pid]);
+const pushPrefs = () => { savePrefs({ dim: prefDimEl.checked, packs: { movie: packEls.movie.checked, food: packEls.food.checked, travel: packEls.travel.checked } }); scheduleRender(); };
+prefDimEl.onchange = pushPrefs;
+for (const el of Object.values(packEls)) el.onchange = pushPrefs;
+card.querySelector('#xac-export').onclick = () => {
+try {
+const payload = { app: 'xac-backup', v: 1, exportedAt: new Date().toISOString(), store: JSON.parse(readStoreRaw() || '[]'), aiResults: JSON.parse(GM_getValue('xac_ai_results', '{}')) };
+const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+const a = document.createElement('a');
+a.href = URL.createObjectURL(blob);
+a.download = 'xac-backup.json';
+a.click();
+setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+hint.textContent = '✓ 已导出 (不含 API Key)';
+hint.style.color = '#16a34a';
+} catch (e) { hint.textContent = '导出失败: ' + e.message; hint.style.color = '#dc2626'; }
+};
+const fileIn = card.querySelector('#xac-import-file');
+card.querySelector('#xac-import').onclick = () => fileIn.click();
+fileIn.onchange = () => {
+const f = fileIn.files && fileIn.files[0];
+if (!f) return;
+const rd = new FileReader();
+rd.onload = () => {
+try {
+const obj = JSON.parse(String(rd.result || ''));
+if (!obj || !Array.isArray(obj.store)) throw new Error('文件格式不对');
+writeStoreRaw(JSON.stringify(obj.store));
+if (obj.aiResults && typeof obj.aiResults === 'object') { try { GM_setValue('xac_ai_results', JSON.stringify(obj.aiResults)); } catch (_) {} aiResults.clear(); for (const [k, v] of Object.entries(obj.aiResults)) aiResults.set(k, v); }
+loadStoreFromRaw(readStoreRaw());
+for (const k of userStore.keys()) markDirty(k);
+hint.textContent = '✓ 导入成功 (' + obj.store.length + ' 个账号)';
+hint.style.color = '#16a34a';
+scheduleRender();
+} catch (e) { hint.textContent = '导入失败: ' + e.message; hint.style.color = '#dc2626'; }
+};
+rd.readAsText(f);
+};
 card.querySelector('#xac-set-test').onclick = async () => {
 const key = keyIn.value.trim();
 if (!key) { hint.textContent = '⚠ 先填 API Key 才能测试'; hint.style.color = '#dc2626'; return; }
@@ -1355,7 +1462,7 @@ if (!noDimPage &&!isSelf && rec.fb!== true && hasFF) {
 if (ffRatio < DIM_FF_THRESHOLD) dim = true;
 if (style &&!style.tentative && style.typeName === '转推为主' && ffRatio < 0.6) dim = true;
 }
-setDim(t.dimCard, dim);
+setDim(t.dimCard, dim && xacPrefs().dim !== false);
 }
 
 const styleVisible = style &&!style.hidden;
