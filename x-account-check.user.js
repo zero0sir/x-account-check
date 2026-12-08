@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.3.0
+// @version 3.3.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -944,12 +944,24 @@ return;
 aiBusy = true;
 scheduleRender();
 try {
-const res = await callAi(cfg, cache, handle);
+let res = null, lastErr = null;
+for (let attempt = 0; attempt < 3; attempt++) {
+try { res = await callAi(cfg, cache, handle); break; }
+catch (e) {
+lastErr = e;
+if (!/high demand|overloaded|temporarily|rate limit|503|429/i.test(e.message) || attempt === 2) throw e;
+await new Promise((r) => setTimeout(r, attempt === 0? 2500: 6000)); // 服务商繁忙/限流: 自动退避重试
+}
+}
 res.model = AI_PROVIDERS[cfg.provider].label + '/' + cfg.model;
 res.ts = Date.now();
 saveAiResult(key, res);
 } catch (e) {
-alert('AI 分析失败: ' + e.message + (/no longer available|not available|not found|NOT_FOUND/i.test(e.message)? '\n\n这个模型对你的账号不可用, 点「⚙ AI 设置」换一个模型再试。': ''));
+let extra = '';
+if (/no longer available|not available|not found|NOT_FOUND/i.test(e.message)) extra = '\n\n这个模型对你的账号不可用, 点面板右上角齿轮换个模型再试。';
+else if (/high demand|overloaded|temporarily/i.test(e.message)) extra = '\n\n已经自动重试了 3 次还是忙: 这是服务商那边挤, 免费模型常见。等几分钟再试, 或换个模型/服务商。';
+else if (/401|403|api key|invalid.*key/i.test(e.message)) extra = '\n\n像是 Key 不对或没权限: 点面板右上角齿轮检查 API Key。';
+alert('AI 分析失败: ' + e.message + extra);
 } finally {
 aiBusy = false;
 scheduleRender();
