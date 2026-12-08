@@ -16,6 +16,18 @@
 - **自动攒样本**：个人主页板一键自动向下滚动，快速攒够分类样本（页面自己加载，脚本仍零主动请求）
 - **AI 一句话画像**（可选，默认关）：在主页点按钮，让你自己配置的 AI（DeepSeek / Gemini / OpenAI）根据对方简介和近期帖子给出一句画像，如「VRDJ・活动主办・平面设计」，本地词表做不到的复合身份靠它补
 
+## AI 画像设置教程（可选功能）
+
+点任意用户主页板上的「⚙ AI 设置」，在面板里：
+
+1. **选服务商**：DeepSeek / Gemini / OpenAI 任选其一。
+2. **填 API Key**：点面板里「去哪拿 Key」的链接去对应平台创建——
+   - **Gemini（新手推荐，有免费额度）**：打开 [aistudio.google.com/apikey](https://aistudio.google.com/apikey)，用 Google 账号登录 → Get API key → 复制。
+   - **DeepSeek（便宜）**：打开 [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys)，注册 → API keys → 新建；需充值少量余额（几块钱能用很久）。
+   - **OpenAI**：打开 [platform.openai.com/api-keys](https://platform.openai.com/api-keys)，登录 → 新建；需绑卡或充值后才能调用。
+3. **模型**：默认已填好推荐模型，一般不用改；报错说模型不存在时，换成该平台当前可用的模型名。
+4. **保存** → 回到目标用户主页，先滚动或点「自动攒样本」攒几条帖子（帖子摘录只在内存里，刷新就没了），再点「🤖 AI 一句话画像」。
+
 ## 隐私与安全（设计原则）
 
 - **零额外请求**：脚本不向 X 或任何第三方发起任何新请求，只被动读取页面自己已经加载回来的 API 响应
