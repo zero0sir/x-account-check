@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.0.0
+// @version 3.0.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -926,13 +926,15 @@ if (0.299 * r + 0.587 * g + 0.114 * b <= 160) name = b > r + 8? 'dim': 'dark';
 } catch (_) {}
 return XAC_THEMES[name];
 }
+const SPARKLE_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="flex:none;"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>';
 function tagSpan(text, kind) {
 const T = xacTokens();
 const pal = kind === 'alert'? [T.alertBg, T.alertTx]: kind === 'pos'? [T.posBg, T.posTx]: kind === 'ai'? [T.aiBg, T.aiTx]: [T.chipBg, T.chipTx];
 const s = document.createElement('span');
-s.textContent = text;
-s.style.cssText = 'display:inline-block;padding:0 5px;margin:0 4px 2px 0;border-radius:4px;'
-+ `background:${pal[0]};color:${pal[1]};font-size:11px;line-height:18px;font-weight:500;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;`;
+s.style.cssText = 'display:inline-flex;align-items:center;gap:4px;padding:0 7px;margin:0 4px 2px 0;border-radius:6px;font-variant-numeric:tabular-nums;'
++ `background:${pal[0]};color:${pal[1]};font-size:12px;line-height:20px;font-weight:600;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;`;
+if (kind === 'ai') s.innerHTML = SPARKLE_SVG + '<span>摘要</span>';
+else s.textContent = text;
 return s;
 }
 
@@ -1191,7 +1193,7 @@ else if (isNew) extras.push([ai.ageDays < 1? '新号·<1天': `新号·${ai.ageD
 else if (isVeteran) extras.push([`老号·${Math.floor(ai.ageYears)}年`, 'neutral']);
 if (isOneway) extras.push(['单向关注', 'neutral']);
 for (const [txt, kind] of extras.slice(0, content.badge? 1: 2)) container.appendChild(tagSpan(txt, kind));
-if (aiResults.has(key)) container.appendChild(tagSpan('✦', 'ai'));
+if (aiResults.has(key)) container.appendChild(tagSpan('', 'ai'));
 }
 // 清理孤儿 chip
 document.querySelectorAll('.xac-container').forEach((el) => {
@@ -1282,27 +1284,30 @@ const harvestBtn = harvesting
 : sampleN >= MAX_TWEETS_PER_USER
 ? `<span style="color:${T.sub};font-size:12px;">样本已满 (70 条)</span>`
 : `<button id="xac-harvest-btn" style="${btnBase}border:1px solid ${T.btn2Border};background:transparent;color:${T.text};">自动攒样本</button>`;
-const aiBtn = `<button id="xac-ai-btn" style="${btnBase}border:none;background:${T.btnBg};color:${T.btnTx};">${aiBusy? '分析中…': aiResP? '重新生成': '生成 AI 摘要'}</button>`;
-const gearBtn = `<button id="xac-ai-cfg" title="AI 设置" style="width:32px;height:32px;border-radius:50%;border:1px solid ${T.btn2Border};background:transparent;color:${T.sub};cursor:pointer;font-size:14px;line-height:1;padding:0;">⚙</button>`;
-const aiSection = `<div style="border-top:1px solid ${T.border};margin-top:10px;padding-top:10px;">`
-+ `<div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="color:${T.aiTx};font-weight:700;font-size:12px;">✦ AI 印象摘要</span>${aiResP && aiResP.model? `<span style="color:${T.sub};font-size:11px;">${aiResP.model}</span>`: ''}</div>`
+const aiBtn = `<button id="xac-ai-btn" style="${btnBase}border:1px solid ${T.btn2Border};background:transparent;color:${T.text};">${aiBusy? '分析中…': aiResP? '重新生成': '生成 AI 摘要'}</button>`;
+const GEAR_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+const gearBtn = `<button id="xac-ai-cfg" title="AI 设置" style="width:32px;height:32px;border-radius:50%;border:none;background:transparent;color:${T.sub};cursor:pointer;padding:0;margin:-6px -6px -6px 0;display:inline-flex;align-items:center;justify-content:center;">${GEAR_SVG}</button>`;
+const aiSection = `<div style="border-top:1px solid ${T.border};margin-top:14px;padding-top:14px;">`
++ `<div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="color:${T.aiTx};font-weight:700;font-size:12px;">✦ AI 印象摘要</span>${aiResP && aiResP.model? `<span style="color:${T.sub};font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${aiResP.model}</span>`: ''}</div>`
 + (aiResP
-? `<div style="font-size:14px;font-weight:700;margin-top:4px;">${aiResP.summary}</div>`
-+ `<div style="font-size:12px;color:${T.sub};margin-top:2px;">推测领域: ${aiResP.primary}${aiResP.secondary && aiResP.secondary.length? ' · ' + aiResP.secondary.join('、'): ''}</div>`
-+ (aiResP.reason? `<div style="border-left:2px solid ${T.border};padding-left:8px;color:${T.sub};font-size:12px;margin-top:6px;">依据: ${aiResP.reason}</div>`: '')
-+ `<div style="font-size:11px;color:${T.sub};margin-top:6px;">由 AI 基于近期公开内容推测, 仅供参考</div>`
+? `<div style="font-size:14px;font-weight:700;line-height:1.45;margin-top:8px;">${aiResP.summary}</div>`
++ `<div style="font-size:13px;color:${T.sub};margin-top:8px;">推测领域: ${aiResP.primary}${aiResP.secondary && aiResP.secondary.length? ' · ' + aiResP.secondary.join('、'): ''}</div>`
++ (aiResP.reason? `<div style="border-left:2px solid ${T.border};padding-left:10px;color:${T.sub};font-size:13px;line-height:1.5;margin-top:10px;">依据: ${aiResP.reason}</div>`: '')
++ `<div style="font-size:12px;color:${T.sub};margin-top:10px;">由 AI 基于近期公开内容推测, 仅供参考</div>`
 : `<div style="font-size:12px;color:${T.sub};margin-top:4px;">尚未生成 AI 摘要</div>`)
 + `</div>`;
-const html = `<div style="background:${T.surface};border:1px solid ${T.border};border-radius:16px;padding:12px 16px;color:${T.text};font-size:13px;line-height:1.5;">`
-+ `<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-weight:700;font-size:14px;">账号体检</span><span style="display:flex;align-items:center;gap:8px;"><span style="color:${T.sub};font-size:12px;">@${handle} · 样本 ${sampleN} 条</span>${gearBtn}</span></div>`
+const html = `<div style="background:${T.surface};border:1px solid ${T.border};border-radius:16px;padding:16px;color:${T.text};font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums;">`
++ `<div style="display:flex;justify-content:space-between;align-items:center;"><span style="display:flex;align-items:baseline;gap:6px;"><span style="font-weight:700;font-size:15px;">账号体检</span><span style="color:${T.sub};font-size:13px;">· 样本 ${sampleN} 条</span></span>${gearBtn}</div>`
++ `<div style="margin-top:12px;">`
 + kvRow('互动关系', relTxt)
 + kvRow('FF 比', `${ffTxt}（${countsTxt}）`)
 + kvRow('发推形式', styleTxt)
 + kvRow('内容倾向', contentTxt)
 + kvRow('注册时间', createdTxt)
++ `</div>`
 + aiSection
-+ `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;"><span>${harvestBtn}</span><span>${aiBtn}</span></div>`
-+ `<div style="font-size:11px;color:${T.sub};margin-top:8px;">数据来自本页加载过程中 X 返回的响应, 仅本地存储, 无外部发送。内容倾向为本地关键词估算。</div></div>`;
++ `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;"><span>${harvestBtn}</span><span>${aiBtn}</span></div>`
++ `<div style="font-size:12px;line-height:1.45;color:${T.sub};margin-top:12px;">数据来自本页加载过程中 X 返回的响应, 仅本地存储, 无外部发送。内容倾向为本地关键词估算。</div></div>`;
 // 插入到粉丝/关注数那一行的外层下方 (只在主列里找, 防标签页误爆)
 const col = document.querySelector('[data-testid="primaryColumn"]') || document;
 let anchor = null;
