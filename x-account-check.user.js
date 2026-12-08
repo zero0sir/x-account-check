@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.8.1
+// @version 3.0.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -647,42 +647,42 @@ return { ageDays, ageYears: ageDays / 365.25};
 function buildTooltip(handle, rec, style, content) {
 const lines = ['@' + handle];
 if (typeof rec.fb === 'boolean') {
-let t = rec.fb? '🟢 对方已回关你（头像亮环）': '⚪ 对方没有回关你';
+let t = rec.fb? '对方已回关你（头像亮环）': '对方没有回关你';
 if (rec.fb && rec.fg) t += ' · 互关';
 else if (!rec.fb && rec.fg) t += ' · 你单向关注';
 lines.push(t);
 }
 if (typeof rec.f === 'number' && typeof rec.fr === 'number') {
-lines.push(`📊 FF比: ${formatFF(rec.f, rec.fr)}（粉丝 ${rec.f.toLocaleString()} / 关注 ${rec.fr.toLocaleString()}）`);
+lines.push(`FF 比: ${formatFF(rec.f, rec.fr)}（粉丝 ${rec.f.toLocaleString()} / 关注 ${rec.fr.toLocaleString()}）`);
 }
 const n = style? style.allTotal: 0;
 if (style &&!style.insufficient) {
 const pct = (x) => Math.round(x * 100) + '%';
-lines.push(`📝 形式: ${style.typeName}${style.tentative? '（暂定）': ''}（样本${n}条: 自发${pct(style.sR)} / 回复${pct(style.pR)} / 引用${pct(style.qR)} / 转推${pct(style.rR)}）`);
+lines.push(`发推形式: ${style.typeName}${style.tentative? '（暂定）': ''}（样本${n}条: 自发${pct(style.sR)} / 回复${pct(style.pR)} / 引用${pct(style.qR)} / 转推${pct(style.rR)}）`);
 } else if (n > 0) {
-lines.push(`📝 形式: 样本不足（${n}/5，多刷一会儿他的帖子）`);
+lines.push(`发推形式: 样本不足（${n}/5，多刷一会儿他的帖子）`);
 }
-if (content && content.badge) lines.push(`🏷 内容: ${content.badge}（样本${content.m}条自发/引用帖估算）`);
-else if (content && content.tendency) lines.push(`🏷 内容倾向: ${content.tendency}（样本偏少或仅作参考，估算）`);
+if (content && content.badge) lines.push(`内容倾向: ${content.badge}${content.badge2? ' + ' + content.badge2: ''}（样本${content.m}条自发/引用帖估算）`);
+else if (content && content.tendency) lines.push(`内容倾向: ${content.tendency}（样本偏少或仅作参考，估算）`);
 if (content && content.roles && content.roles.length) {
-lines.push('🎭 VRC角色: ' + content.roles.map((r) => `${r.name}(${r.score.toFixed(1)})`).join(' · '));
+lines.push('VRC 角色: ' + content.roles.map((r) => `${r.name}(${r.score.toFixed(1)})`).join(' · '));
 }
 if (content && content.m >= 10 && content.mediaRate >= 0.65 && content.avgLen <= 40) {
-lines.push(`🖼 发帖形式: 图多字少（带图/视频 ${Math.round(content.mediaRate * 100)}% · 平均 ${Math.round(content.avgLen)} 字）`);
+lines.push(`发帖形式: 图多字少（带图/视频 ${Math.round(content.mediaRate * 100)}% · 平均 ${Math.round(content.avgLen)} 字）`);
 }
 const aiRes = aiResults.get(handle.toLowerCase());
-if (aiRes) lines.push(`🤖 AI画像: ${aiRes.primary}｜${aiRes.summary}（${aiRes.model} 分析）`);
+if (aiRes) lines.push(`——\n✦ AI 推测: ${aiRes.primary}｜${aiRes.summary}\n（由 AI 基于近期公开内容推测, ${aiRes.model}）`);
 const ai = ageInfo(rec);
 if (ai && typeof rec.sc === 'number' && ai.ageDays > 0 && n >= 10) {
 const freq = rec.sc / ai.ageDays;
 const rRatio = n > 0? rec.r.length / n: 0;
-if (freq >= 30 && rRatio >= 0.7) lines.push(`⚠ 高频转发: 日均发帖约 ${freq.toFixed(0)} 条且转推占 ${Math.round(rRatio * 100)}%`);
+if (freq >= 30 && rRatio >= 0.7) lines.push(`注意: 高频转发（日均发帖约 ${freq.toFixed(0)} 条, 转推占 ${Math.round(rRatio * 100)}%）`);
 }
 if (ai && typeof rec.ca === 'number') {
 const d = new Date(rec.ca);
 const ymd = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
 const ageTxt = ai.ageYears >= 1? `约${Math.floor(ai.ageYears)}年 · ${ai.ageDays.toLocaleString()}天前`: `${ai.ageDays}天前`;
-lines.push(`📅 创建: ${ymd}（${ageTxt}）`);
+lines.push(`注册时间: ${ymd}（${ageTxt}）`);
 }
 return lines.join('\n');
 }
@@ -755,7 +755,7 @@ const card = document.createElement('div');
 card.style.cssText = `margin-top:8vh;width:420px;max-width:92vw;max-height:84vh;overflow:auto;background:${cardBg};color:${fg};border-radius:14px;padding:18px 20px;font-size:13px;line-height:1.55;box-shadow:0 12px 40px rgba(0,0,0,.45);`;
 const label = 'display:block;margin:10px 0 4px;font-weight:600;';
 const input = `width:100%;box-sizing:border-box;padding:7px 10px;border-radius:8px;border:1px solid ${border};background:${inputBg};color:${fg};font-size:13px;`;
-card.innerHTML = '<div style="font-size:15px;font-weight:700;">⚙ AI 一句话画像 · 设置</div>'
+card.innerHTML = '<div style="font-size:15px;font-weight:700;">✦ AI 印象摘要 · 设置</div>'
 + `<div style="margin-top:8px;color:${sub};font-size:12px;">发送内容只有目标账号的显示名、简介和公开帖子摘录, 不含你的 cookie / 令牌 / 私信。只直发你选的服务商, 不经任何中间服务器。费用走你的 API 账户; 密钥只存 Tampermonkey 隔离存储, 不暴露给 X 页面。</div>`
 + `<label style="${label}">服务商</label><select id="xac-set-provider" style="${input}">`
 + Object.entries(AI_PROVIDERS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('') + '</select>'
@@ -908,6 +908,34 @@ scheduleRender();
 }
 }
 
+// ---------- 2.9 UI 主题 (v3.0: 按 X 本体三主题取色, 让组件像原生功能) ----------
+const XAC_THEMES = {
+light: { surface: '#F7F9F9', card: '#FFFFFF', border: '#EFF3F4', text: '#0F1419', sub: '#536471', chipBg: '#EFF3F4', chipTx: '#536471', alertBg: 'rgba(244,33,46,.10)', alertTx: '#B4232A', posBg: 'rgba(0,186,124,.10)', posTx: '#008A5C', aiTx: '#7856FF', aiBg: 'rgba(120,86,255,.10)', btnBg: '#0F1419', btnTx: '#FFFFFF', btn2Border: '#CFD9DE', shadow: '0 0 15px rgba(101,119,134,.2), 0 0 3px 1px rgba(101,119,134,.15)' },
+dim: { surface: '#1E2732', card: '#15202B', border: '#38444D', text: '#F7F9F9', sub: '#8B98A5', chipBg: '#273340', chipTx: '#8B98A5', alertBg: 'rgba(244,33,46,.18)', alertTx: '#F4212E', posBg: 'rgba(0,186,124,.18)', posTx: '#00BA7C', aiTx: '#9B82FF', aiBg: 'rgba(120,86,255,.18)', btnBg: '#EFF3F4', btnTx: '#0F1419', btn2Border: '#536471', shadow: '0 0 15px rgba(255,255,255,.2), 0 0 3px 1px rgba(255,255,255,.15)' },
+dark: { surface: '#16181C', card: '#000000', border: '#2F3336', text: '#E7E9EA', sub: '#71767B', chipBg: '#202327', chipTx: '#71767B', alertBg: 'rgba(244,33,46,.18)', alertTx: '#F4212E', posBg: 'rgba(0,186,124,.18)', posTx: '#00BA7C', aiTx: '#9B82FF', aiBg: 'rgba(120,86,255,.18)', btnBg: '#EFF3F4', btnTx: '#0F1419', btn2Border: '#536471', shadow: '0 0 15px rgba(255,255,255,.2), 0 0 3px 1px rgba(255,255,255,.15)' },
+};
+function xacTokens() {
+let name = 'light';
+try {
+const bg = getComputedStyle(document.body).backgroundColor || '';
+const m = bg.match(/\d+(?:\.\d+)?/g);
+if (m && m.length >= 3) {
+const r = Number(m[0]), g = Number(m[1]), b = Number(m[2]);
+if (0.299 * r + 0.587 * g + 0.114 * b <= 160) name = b > r + 8? 'dim': 'dark';
+}
+} catch (_) {}
+return XAC_THEMES[name];
+}
+function tagSpan(text, kind) {
+const T = xacTokens();
+const pal = kind === 'alert'? [T.alertBg, T.alertTx]: kind === 'pos'? [T.posBg, T.posTx]: kind === 'ai'? [T.aiBg, T.aiTx]: [T.chipBg, T.chipTx];
+const s = document.createElement('span');
+s.textContent = text;
+s.style.cssText = 'display:inline-block;padding:0 5px;margin:0 4px 2px 0;border-radius:4px;'
++ `background:${pal[0]};color:${pal[1]};font-size:11px;line-height:18px;font-weight:500;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;`;
+return s;
+}
+
 // ---------- 3. 悬浮提示 ----------
 let tooltipEl = null;
 function ensureTooltip() {
@@ -915,9 +943,8 @@ if (tooltipEl && tooltipEl.isConnected) return tooltipEl;
 if (!document.body) return null;
 tooltipEl = document.createElement('div');
 tooltipEl.className = 'xac-tooltip';
-tooltipEl.style.cssText = 'position:fixed;z-index:9999;display:none;max-width:360px;white-space:pre-line;'
-+ 'background:#0f172a;color:#e2e8f0;border:1px solid rgba(148,163,184,.4);border-radius:10px;'
-+ 'padding:8px 10px;font-size:12px;line-height:1.55;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.35);';
+tooltipEl.style.cssText = 'position:fixed;z-index:9999;display:none;max-width:300px;white-space:pre-line;'
++ 'border-radius:16px;padding:12px;font-size:12px;line-height:1.6;pointer-events:none;';
 document.body.appendChild(tooltipEl);
 PW.addEventListener('scroll', hideTooltip, { passive: true});
 return tooltipEl;
@@ -926,6 +953,11 @@ function showTooltip(e, text) {
 const el = ensureTooltip();
 if (!el ||!text) return;
 el.textContent = text;
+const T = xacTokens();
+el.style.background = T.card;
+el.style.color = T.text;
+el.style.border = '1px solid ' + T.border;
+el.style.boxShadow = T.shadow;
 el.style.display = 'block';
 positionTooltip(e);
 }
@@ -1149,16 +1181,17 @@ t.targetRow.insertBefore(container, ref);
 container.dataset.sig = sig;
 container.dataset.tooltip = buildTooltip(t.screenName, rec, style, content);
 container.textContent = '';
-if (hasFF) container.appendChild(badgeSpan(ffLabel, ffColor(rec.f, rec.fr)));
-if (styleVisible) container.appendChild(badgeSpan(style.label, style.color, style.tentative? 'opacity:.75;': ''));
-if (content.badge) container.appendChild(badgeSpan(content.badge, content.color));
-if (content.badge2) container.appendChild(badgeSpan(content.badge2, '#6d28d9'));
-const aiR = aiResults.get(key);
-if (aiR) container.appendChild(badgeSpan('AI ' + (aiR.summary.length > 14? aiR.summary.slice(0, 14) + '…': aiR.summary), '#0f766e'));
-if (isMass) container.appendChild(badgeSpan('关注过多', '#be123c'));
-if (isOneway) container.appendChild(badgeSpan('单向关注', '#b45309'));
-if (isNew) container.appendChild(badgeSpan(ai.ageDays < 1? '新号·<1天': `新号·${ai.ageDays}天`, '#0369a1'));
-if (isVeteran) container.appendChild(badgeSpan(`老号·${Math.floor(ai.ageYears)}年`, '#a16207'));
+if (hasFF) container.appendChild(tagSpan(ffLabel, ffRatio < 0.2? 'alert': ffRatio >= 10? 'pos': 'neutral'));
+if (content.badge) container.appendChild(tagSpan(content.badge, 'neutral'));
+if (content.badge2) container.appendChild(tagSpan(content.badge2, 'neutral'));
+const extras = [];
+if (styleVisible && style.typeName === '转推为主') extras.push([style.label, 'alert']);
+if (isMass) extras.push(['关注过多', 'alert']);
+else if (isNew) extras.push([ai.ageDays < 1? '新号·<1天': `新号·${ai.ageDays}天`, 'alert']);
+else if (isVeteran) extras.push([`老号·${Math.floor(ai.ageYears)}年`, 'neutral']);
+if (isOneway) extras.push(['单向关注', 'neutral']);
+for (const [txt, kind] of extras.slice(0, content.badge? 1: 2)) container.appendChild(tagSpan(txt, kind));
+if (aiResults.has(key)) container.appendChild(tagSpan('✦', 'ai'));
 }
 // 清理孤儿 chip
 document.querySelectorAll('.xac-container').forEach((el) => {
@@ -1238,30 +1271,38 @@ if (typeof rec.ca === 'number' && ai) {
 const d = new Date(rec.ca);
 createdTxt = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}（约 ${(ai.ageDays / 365.25).toFixed(1)} 年 · ${ai.ageDays.toLocaleString()} 天前）`;
 }
-const chips = [];
-if (hasFF) chips.push(`FF ${ffTxt}`);
-if (style &&!style.hidden) chips.push(style.label);
-if (content.badge) chips.push(content.badge);
-if (hasFF && rec.fr >= MASS_FOLLOW_THRESHOLD && rec.f / rec.fr < MASS_FOLLOW_FF) chips.push('关注过多');
-if (ai && ai.ageDays <= NEW_ACCOUNT_DAYS) chips.push(ai.ageDays < 1? '新号·<1天': `新号·${ai.ageDays}天`);
-if (ai && Math.floor(ai.ageYears) >= VETERAN_YEARS) chips.push(`老号·${Math.floor(ai.ageYears)}年`);
 const sampleN = style? style.allTotal: 0;
 const harvesting = autoHarvest && autoHarvest.handle === handle.toLowerCase();
-const btnStyle = 'display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;border:1px solid rgba(128,128,128,.5);background:rgba(128,128,128,.12);font-size:12px;cursor:pointer;color:inherit;';
-const btnHtml = harvesting
-? `<button id="xac-harvest-btn" style="${btnStyle}">⏹ 停止攒样本（已攒 ${sampleN}/70 条）</button>`
-: sampleN >= MAX_TWEETS_PER_USER
-? `<div style="margin-top:8px;font-size:12px;opacity:.65;">样本已满（70 条），分类已按全量样本计算</div>`
-: `<button id="xac-harvest-btn" style="${btnStyle}">▶ 自动攒样本（当前 ${sampleN} 条 · 点后自动向下滚动本页）</button>`;
 const aiResP = aiResults.get(handle.toLowerCase());
-const aiBtnHtml = `<button id="xac-ai-btn" style="${btnStyle}">${aiBusy? '🤖 分析中…': '🤖 AI 一句话画像'}</button> <button id="xac-ai-cfg" style="${btnStyle}">⚙ AI 设置</button>`;
-const aiBlock = aiResP? `<div style="margin-top:2px;">🤖 AI画像: ${aiResP.primary}｜<b>${aiResP.summary}</b>${aiResP.secondary && aiResP.secondary.length? `（${aiResP.secondary.join('、')}）`: ''}<div style="opacity:.65;font-size:11px;">${aiResP.reason || ''}${aiResP.model? ' · ' + aiResP.model: ''}</div></div>`: '';
-const html = `<div style="font-size:13px;line-height:1.6;">`
-+ `<div style="margin-bottom:4px;">${chips.map((c) => `<span style="display:inline-block;padding:1px 8px;margin:0 4px 4px 0;border-radius:999px;background:#334155;color:#fff;font-size:12px;line-height:18px;">${c}</span>`).join('')}</div>`
-+ `<div style="border:1px solid rgba(128,128,128,.35);border-radius:12px;padding:10px 12px;background:rgba(128,128,128,.06);">`
-+ `<div>@${handle} · X账号体检 v2</div><div>◯ ${relTxt}</div>`
-+ `<div>📊 FF比: ${ffTxt}（${countsTxt}）</div><div>📝 形式: ${styleTxt}</div><div>🏷 内容: ${contentTxt}</div>${aiBlock}<div>📅 创建: ${createdTxt}</div>`
-+ `<div style="opacity:.65;font-size:11px;">数据来源：本页及浏览过程中 X 自己返回的响应，本地攒存，无外部发送。内容分类为本地关键词估算，仅供参考。AI 画像仅在点击时把该账号公开资料发往你配置的 AI 服务商。</div>${btnHtml} ${aiBtnHtml}</div></div>`;
+const T = xacTokens();
+const kvRow = (label, value) => `<div style="display:flex;gap:12px;margin-top:5px;"><span style="width:60px;flex:none;color:${T.sub};font-size:12px;line-height:19px;">${label}</span><span style="font-size:13px;line-height:19px;">${value}</span></div>`;
+const btnBase = 'display:inline-block;padding:0 14px;height:32px;line-height:30px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;';
+const harvestBtn = harvesting
+? `<button id="xac-harvest-btn" style="${btnBase}border:none;background:#1D9BF0;color:#fff;">停止攒样本 (${sampleN}/70)</button>`
+: sampleN >= MAX_TWEETS_PER_USER
+? `<span style="color:${T.sub};font-size:12px;">样本已满 (70 条)</span>`
+: `<button id="xac-harvest-btn" style="${btnBase}border:1px solid ${T.btn2Border};background:transparent;color:${T.text};">自动攒样本</button>`;
+const aiBtn = `<button id="xac-ai-btn" style="${btnBase}border:none;background:${T.btnBg};color:${T.btnTx};">${aiBusy? '分析中…': aiResP? '重新生成': '生成 AI 摘要'}</button>`;
+const gearBtn = `<button id="xac-ai-cfg" title="AI 设置" style="width:32px;height:32px;border-radius:50%;border:1px solid ${T.btn2Border};background:transparent;color:${T.sub};cursor:pointer;font-size:14px;line-height:1;padding:0;">⚙</button>`;
+const aiSection = `<div style="border-top:1px solid ${T.border};margin-top:10px;padding-top:10px;">`
++ `<div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="color:${T.aiTx};font-weight:700;font-size:12px;">✦ AI 印象摘要</span>${aiResP && aiResP.model? `<span style="color:${T.sub};font-size:11px;">${aiResP.model}</span>`: ''}</div>`
++ (aiResP
+? `<div style="font-size:14px;font-weight:700;margin-top:4px;">${aiResP.summary}</div>`
++ `<div style="font-size:12px;color:${T.sub};margin-top:2px;">推测领域: ${aiResP.primary}${aiResP.secondary && aiResP.secondary.length? ' · ' + aiResP.secondary.join('、'): ''}</div>`
++ (aiResP.reason? `<div style="border-left:2px solid ${T.border};padding-left:8px;color:${T.sub};font-size:12px;margin-top:6px;">依据: ${aiResP.reason}</div>`: '')
++ `<div style="font-size:11px;color:${T.sub};margin-top:6px;">由 AI 基于近期公开内容推测, 仅供参考</div>`
+: `<div style="font-size:12px;color:${T.sub};margin-top:4px;">尚未生成 AI 摘要</div>`)
++ `</div>`;
+const html = `<div style="background:${T.surface};border:1px solid ${T.border};border-radius:16px;padding:12px 16px;color:${T.text};font-size:13px;line-height:1.5;">`
++ `<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-weight:700;font-size:14px;">账号体检</span><span style="display:flex;align-items:center;gap:8px;"><span style="color:${T.sub};font-size:12px;">@${handle} · 样本 ${sampleN} 条</span>${gearBtn}</span></div>`
++ kvRow('互动关系', relTxt)
++ kvRow('FF 比', `${ffTxt}（${countsTxt}）`)
++ kvRow('发推形式', styleTxt)
++ kvRow('内容倾向', contentTxt)
++ kvRow('注册时间', createdTxt)
++ aiSection
++ `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;"><span>${harvestBtn}</span><span>${aiBtn}</span></div>`
++ `<div style="font-size:11px;color:${T.sub};margin-top:8px;">数据来自本页加载过程中 X 返回的响应, 仅本地存储, 无外部发送。内容倾向为本地关键词估算。</div></div>`;
 // 插入到粉丝/关注数那一行的外层下方 (只在主列里找, 防标签页误爆)
 const col = document.querySelector('[data-testid="primaryColumn"]') || document;
 let anchor = null;
