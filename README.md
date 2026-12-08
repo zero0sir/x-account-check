@@ -4,7 +4,7 @@
 
 在 X（原 Twitter）的时间线和个人主页上，给每个账号贴一排小标签：一眼看出这个号的 FF 比、发帖形式、内容倾向和号龄。
 
-![version](https://img.shields.io/badge/version-3.3.1-blue)
+![version](https://img.shields.io/badge/version-3.4.0-blue)
 
 ## 功能
 
@@ -22,8 +22,10 @@
 
 点任意用户主页板上的「⚙ AI 设置」，在面板里：
 
-1. **选服务商**：DeepSeek / Gemini / OpenAI 任选其一。
+1. **选服务商**：Groq / OpenRouter / DeepSeek / Gemini / OpenAI 任选其一。
 2. **填 API Key**：点面板里「去哪拿 Key」的链接去对应平台创建——
+   - **Groq（真免费，首推）**：打开 [console.groq.com/keys](https://console.groq.com/keys)，注册 → API Keys → 新建，不用绑卡。
+   - **OpenRouter（一个 Key 很多模型）**：打开 [openrouter.ai/keys](https://openrouter.ai/keys)，注册 → Keys → 新建；模型选带 `:free` 后缀的免费用。
    - **Gemini（新手推荐，有免费额度）**：打开 [aistudio.google.com/apikey](https://aistudio.google.com/apikey)，用 Google 账号登录 → Get API key → 复制。
    - **DeepSeek（便宜）**：打开 [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys)，注册 → API keys → 新建；需充值少量余额（几块钱能用很久）。
    - **OpenAI**：打开 [platform.openai.com/api-keys](https://platform.openai.com/api-keys)，登录 → 新建；需绑卡或充值后才能调用。
