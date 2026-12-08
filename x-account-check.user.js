@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.5.1
+// @version 3.5.2
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -1287,8 +1287,7 @@ else if (isVeteran) extras.push([`老号·${Math.floor(ai.ageYears)}年`, 'neutr
 if (isOneway) extras.push(['单向关注', 'neutral']);
 for (const [txt, kind] of extras.slice(0, content.badge? 1: 2)) container.appendChild(tagSpan(txt, kind));
 const fbLabel = !content.badge? aiFallbackLabel(key): null;
-if (fbLabel) container.appendChild(tagSpan(fbLabel, 'aifb'));
-else if (aiResults.has(key)) container.appendChild(tagSpan('', 'ai'));
+if (fbLabel) container.appendChild(tagSpan(fbLabel, 'aifb')); // 只有本地没标签时才借 AI 标签; 有本地标签时不再挂 ✦ 摘要标记
 }
 // 清理孤儿 chip
 document.querySelectorAll('.xac-container').forEach((el) => {
