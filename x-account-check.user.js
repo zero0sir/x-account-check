@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name X账号体检 - FF比・风格标签・内容标签
+// @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.1.0
+// @version 3.2.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -1299,7 +1299,7 @@ const aiSection = `<div style="border-top:1px solid ${T.border};margin-top:14px;
 : `<div style="font-size:12px;color:${T.sub};margin-top:4px;">尚未生成 AI 摘要</div>`)
 + `</div>`;
 const html = `<div style="background:${T.surface};border:1px solid ${T.border};border-radius:16px;padding:16px;color:${T.text};font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums;">`
-+ `<div style="display:flex;justify-content:space-between;align-items:center;"><span style="display:flex;align-items:baseline;gap:6px;"><span style="font-weight:700;font-size:15px;">账号体检</span><span style="color:${T.sub};font-size:13px;">· 样本 ${sampleN} 条</span></span>${gearBtn}</div>`
++ `<div style="display:flex;justify-content:space-between;align-items:center;"><span style="display:flex;align-items:baseline;gap:6px;"><span style="font-weight:700;font-size:15px;">查成分</span><span style="color:${T.sub};font-size:13px;">· 样本 ${sampleN} 条</span></span>${gearBtn}</div>`
 + `<div style="margin-top:12px;">`
 + kvRow('互动关系', relTxt)
 + kvRow('FF 比', `${ffTxt}（${countsTxt}）`)
