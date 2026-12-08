@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.5.0
+// @version 3.5.1
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -792,12 +792,24 @@ openrouter: { label: 'OpenRouter（有免费模型）', defModel: 'meta-llama/ll
 siliconflow: { label: '硅基流动（国内）', defModel: 'deepseek-ai/DeepSeek-V3' },
 zhipu: { label: '智谱GLM（国内·免费模型）', defModel: 'glm-4-flash' },
 };
+function aiLoadAll() {
+// 配置 v2: 每个服务商各存自己的 Key 和模型, 切换服务商不串。旧版单槽配置自动迁移
+let raw = null;
+try { raw = JSON.parse(GM_getValue('xac_ai_cfg', 'null')); } catch (_) {}
+if (!raw || typeof raw !== 'object') return { provider: 'deepseek', per: {} };
+if (raw.v === 2 && raw.per) return { provider: raw.provider in AI_PROVIDERS? raw.provider: 'deepseek', per: raw.per };
+if (raw.provider && raw.apiKey) { const per = {}; per[raw.provider] = { apiKey: raw.apiKey, model: raw.model || '' }; return { provider: raw.provider, per }; }
+return { provider: 'deepseek', per: {} };
+}
 function aiConfig() {
-try { return JSON.parse(GM_getValue('xac_ai_cfg', 'null')) || null; } catch (_) { return null; }
+const all = aiLoadAll();
+const entry = all.per[all.provider];
+if (!entry || !entry.apiKey) return null;
+return { provider: all.provider, apiKey: entry.apiKey, model: entry.model || AI_PROVIDERS[all.provider].defModel };
 }
 function openAiSettings() {
 if (document.getElementById('xac-ai-modal')) return;
-const cur = aiConfig() || { provider: 'deepseek', apiKey: '', model: '' };
+const allCfg = aiLoadAll(); const draftPer = JSON.parse(JSON.stringify(allCfg.per || {}));
 const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
 const cardBg = dark? '#1e293b': '#ffffff';
 const fg = dark? '#e2e8f0': '#0f172a';
@@ -845,28 +857,35 @@ function syncProvider(keepModel) {
 const pv = AI_PROVIDERS[sel.value];
 const presets = MODEL_SUGGESTIONS[sel.value];
 modelSel.innerHTML = presets.map((m) => `<option value="${m}">${m}</option>`).join('') + '<option value="__custom">自定义…</option>';
-if (!keepModel) { modelSel.value = pv.defModel; modelCustom.style.display = 'none'; }
-else if (cur.model && !presets.includes(cur.model)) { modelSel.value = '__custom'; modelCustom.style.display = ''; modelCustom.value = cur.model; }
-else if (cur.model) modelSel.value = cur.model;
+const entryModel = (draftPer[sel.value] || {}).model || '';
+if (!keepModel) { modelSel.value = pv.defModel; modelCustom.style.display = 'none'; modelCustom.value = ''; }
+else if (entryModel && !presets.includes(entryModel)) { modelSel.value = '__custom'; modelCustom.style.display = ''; modelCustom.value = entryModel; }
+else if (entryModel) modelSel.value = entryModel;
+else { modelSel.value = pv.defModel; modelCustom.style.display = 'none'; }
 hint.textContent = '默认模型: ' + pv.defModel + ' (可改成你账号可用的其他模型)';
 const kh = KEY_HELP[sel.value];
 keyHelp.innerHTML = '去哪拿 Key: <a href="' + kh.url + '" target="_blank" rel="noopener" style="color:#2563eb;">' + kh.url.replace('https://', '') + '</a><br>' + kh.text;
 }
-sel.value = cur.provider in AI_PROVIDERS? cur.provider: 'deepseek';
-keyIn.value = cur.apiKey || '';
+sel.value = allCfg.provider in AI_PROVIDERS? allCfg.provider: 'deepseek';
+keyIn.value = (draftPer[sel.value] || {}).apiKey || '';
 syncProvider(true);
-sel.onchange = () => syncProvider(false);
+let prevProv = sel.value;
+function chosenModelNow() { return modelSel.value === '__custom'? (modelCustom.value.trim() || AI_PROVIDERS[sel.value].defModel): modelSel.value; }
+function stash() { const k = keyIn.value.trim(); const m = chosenModelNow(); if (k || m) draftPer[prevProv] = { apiKey: k, model: m }; }
+sel.onchange = () => { stash(); prevProv = sel.value; keyIn.value = (draftPer[sel.value] || {}).apiKey || ''; syncProvider(true); };
 modelSel.onchange = () => { modelCustom.style.display = modelSel.value === '__custom'? '': 'none'; };
 function close() { overlay.remove(); }
 overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
 card.querySelector('#xac-set-cancel').onclick = close;
 card.querySelector('#xac-set-clear').onclick = () => { try { GM_setValue('xac_ai_cfg', 'null'); } catch (_) {} close(); scheduleRender(); };
 card.querySelector('#xac-set-save').onclick = () => {
-const key = keyIn.value.trim();
-if (!key) { hint.textContent = '⚠ 先填 API Key 才能保存'; hint.style.color = '#dc2626'; return; }
+stash();
+const entry = draftPer[sel.value] || {};
+if (!entry.apiKey) { hint.textContent = '⚠ 当前服务商还没填 API Key'; hint.style.color = '#dc2626'; return; }
 try {
-const chosenModel = modelSel.value === '__custom'? (modelCustom.value.trim() || AI_PROVIDERS[sel.value].defModel): modelSel.value;
-GM_setValue('xac_ai_cfg', JSON.stringify({ provider: sel.value, apiKey: key, model: chosenModel }));
+const per = {};
+for (const [k, v] of Object.entries(draftPer)) if (v && (v.apiKey || v.model)) per[k] = v;
+GM_setValue('xac_ai_cfg', JSON.stringify({ v: 2, provider: sel.value, per }));
 } catch (e) { hint.textContent = '保存失败: ' + e.message; return; }
 close();
 scheduleRender();
