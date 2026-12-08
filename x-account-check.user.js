@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.3.1
+// @version 2.4.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。零额外请求、零外传、不碰 cookie，只收割页面自己已加载的响应数据。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -72,10 +72,31 @@ const PANEL_ID = 'xac-panel';
 const LOTTERY_WORDS = ['抽奖', '抽选', '转发抽', '关注并转发', '转发并关注', '抽選', 'プレゼント企画', 'リポストで応募', '拡散希望で抽選', 'giveaway', 'rt to win', 'retweet to win'];
 const LURE_WORDS = ['进群', '加群', '电报群', '主页链接', '点击主页', '看主页', '详情见主页', '私信我', 'プロフから', 'プロフィールから', 'リンクは固定', '固定ツイートから', 'link in bio', 'linkinbio'];
 const MSG_HOSTS = ['t.me', 'telegram.me', 'line.me', 'bit.ly', 'tinyurl.com', 'linktr.ee', 'discord.gg'];
-const TECH_HOSTS = ['github.com', 'gitlab.com', 'arxiv.org', 'huggingface.co', 'zenn.dev', 'qiita.com', 'npmjs.com', 'pypi.org', 'stackoverflow.com', 'kaggle.com'];
-const TECH_WORDS = ['api', 'llm', 'docker', 'python', 'rust', 'golang', 'commit', 'bug', 'デプロイ', '実装', '开源', '架构', '编程', '代码', 'github', 'typescript', '数据库'];
-const ACG_HOSTS = ['pixiv.net', 'booth.pm', 'skeb.jp', 'store.steampowered.com', 'dlsite.com', 'bilibili.com', 'fanbox.cc'];
-const ACG_WORDS = ['#イラスト', '#コスプレ', 'イラスト', 'コスプレ', '番剧', '画师', '同人', 'ガチャ', '推し', '原神', '崩铁', '崩壊スターレイル', '二次元', '手办', 'cosplay', 'anime', 'vtuber', 'ボカロ'];
+// 内容词表 (v2.4, Neon 设计): 强词 1 个即命中; 弱词需一条里凑齐 2 个不同的; 英文词按单词边界匹配
+const TECH_HOSTS = ['github.com', 'gitlab.com', 'arxiv.org', 'huggingface.co', 'zenn.dev', 'qiita.com', 'npmjs.com', 'pypi.org', 'stackoverflow.com', 'kaggle.com', 'cloudflare.com', 'vercel.com'];
+const TECH_STRONG = ['claude', 'chatgpt', 'openai', 'anthropic', 'gemini', 'codex', 'cursor', 'copilot', 'antigravity', 'ollama', 'vllm', 'huggingface', 'mcp', 'rag', 'llm', '生成ai', '生成式ai', 'aiエージェント', 'ai agent', '智能体', '大模型', '微调', 'fine-tuning', 'github', 'gitlab', 'docker', 'kubernetes', 'k8s', 'cloudflare', 'vercel', 'supabase', 'typescript', 'golang', 'rust', 'python', 'nextjs', 'pytorch', 'terraform', 'linux', 'vscode', 'zenn', 'qiita', 'pull request', 'ci/cd', 'graphql', 'postgresql', 'redis', 'sqlite', 'tampermonkey', '油猴', 'デプロイ', 'リファクタリング', 'オープンソース', '开源', '架构', '编译器', '容器化'];
+const TECH_WEAK = ['ai', 'api', 'sdk', 'cli', 'bug', 'debug', 'commit', 'deploy', 'server', 'cloud', 'database', 'sql', 'prompt', 'token', 'agent', 'bot', 'workflow', 'model', 'code', 'script', 'plugin', 'react', 'git', '実装', '開発', 'コード', 'バグ', '検証', '環境構築', '自動化', 'プロンプト', 'エージェント', 'モデル', 'スクリプト', 'プラグイン', 'サーバー', 'データベース', '编程', '代码', '数据库', '部署', '调试', '接口', '框架', '模型', '插件', '脚本', '提示词'];
+const ACG_HOSTS = ['pixiv.net', 'booth.pm', 'skeb.jp', 'store.steampowered.com', 'dlsite.com', 'bilibili.com', 'fanbox.cc', 'twitch.tv', 'nicovideo.jp'];
+const ACG_STRONG = ['原神', 'genshin', '崩壊スターレイル', '崩铁', '星穹铁道', '鸣潮', '绝区零', 'ブルーアーカイブ', '碧蓝档案', 'fgo', 'アークナイツ', '明日方舟', 'ポケモン', 'pokemon', '宝可梦', 'モンハン', '怪物猎人', 'steam', 'nintendo switch', 'ps5', 'playstation', 'xbox', 'hololive', 'にじさんじ', 'nijisanji', 'vtuber', 'pixiv', 'コミケ', '初音ミク', 'ボカロ', 'vocaloid', '番剧', '新番', '追番', '二次元', '聖地巡礼', '圣地巡礼', '同人誌', '同人志', 'フィギュア', '手办', 'ガンプラ', 'acg', 'galgame', 'mmorpg', 'roguelike', '肉鸽', '音ゲー', '音游', 'ソシャゲ', 'ガチャ', '抽卡', '課金', '氪金', '排位赛', '速通', 'rta', '画师', '同人'];
+const ACG_WEAK = ['アニメ', 'anime', '漫画', 'manga', 'ゲーム', 'game', '游戏', '声優', '声优', 'cv', '推し', '配信', '実況', '攻略', '周回', '育成', 'コラボ', '联动', '作画', '立绘', 'コスプレ', 'cosplay', 'cos', '劇場版', 'bgm', 'ost', 'dlc', 'mod', 'boss', 'pvp', 'pve', 'rpg', 'fps', 'イラスト'];
+
+// 词匹配: 纯 ASCII 词用单词边界正则 (防 mail→ai / rapid→api), 其余子串匹配
+function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function compileWords(words) {
+return words.map((w) => /^[\x00-\x7F]+$/.test(w)
+? { re: new RegExp('(?<![a-z0-9])' + escapeRegExp(w) + '(?![a-z0-9])') }
+: { sub: w });
+}
+function wordIn(compiled, lower) { return compiled.some((c) => c.re? c.re.test(lower): lower.includes(c.sub)); }
+function countDistinctWords(compiledList, lower) {
+let n = 0;
+for (const c of compiledList) if (c.re? c.re.test(lower): lower.includes(c.sub)) n++;
+return n;
+}
+const TECH_STRONG_C = compileWords(TECH_STRONG);
+const TECH_WEAK_C = compileWords(TECH_WEAK);
+const ACG_STRONG_C = compileWords(ACG_STRONG);
+const ACG_WEAK_C = compileWords(ACG_WEAK);
 
 const RESERVED_PATHS = new Set([
 'i', 'home', 'explore', 'notifications', 'messages', 'search', 'hashtag',
@@ -97,6 +118,7 @@ fb: typeof val?.fb === 'boolean'? val.fb: null,
 fg: typeof val?.fg === 'boolean'? val.fg: null,
 ca: (typeof val?.ca === 'number' && Number.isFinite(val.ca) && val.ca > 0 && val.ca < 8.64e15)? val.ca: null,
 sc: num(val?.sc),
+bt: val?.bt === true, ba: val?.ba === true,
 s: [], p: [], q: [], r: [], o: [],
 };
 const seen = new Set();
@@ -134,7 +156,7 @@ if (typeof k === 'string' && v && typeof v === 'object') userStore.set(k.toLower
 
 function serializeStore(limit) {
 return Array.from(userStore.entries()).slice(-limit).map(([k, v]) => [k, {
-f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc,
+f: v.f, fr: v.fr, fb: v.fb, fg: v.fg, ca: v.ca, sc: v.sc, bt: v.bt || undefined, ba: v.ba || undefined,
 o: v.o.map((it) => it.k + it.id + ((it.bits || it.len)? `:${it.bits || 0}:${it.len || 0}`: '')),
 }]);
 }
@@ -154,7 +176,7 @@ function getOrCreateRecord(screenName) {
 const key = screenName.toLowerCase();
 let rec = userStore.get(key);
 if (rec) userStore.delete(key); // LRU：摸过的挪到最后
-else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, s: [], p: [], q: [], r: [], o: []};
+else rec = { f: null, fr: null, fb: null, fg: null, ca: null, sc: null, bt: false, ba: false, s: [], p: [], q: [], r: [], o: []};
 userStore.set(key, rec);
 while (userStore.size > MAX_USERS) userStore.delete(userStore.keys().next().value);
 return rec;
@@ -168,6 +190,8 @@ if (typeof meta.followedBy === 'boolean') rec.fb = meta.followedBy;
 if (typeof meta.followingThem === 'boolean') rec.fg = meta.followingThem;
 if (typeof meta.createdAtMs === 'number' &&!Number.isNaN(meta.createdAtMs)) rec.ca = meta.createdAtMs;
 if (typeof meta.statuses === 'number') rec.sc = meta.statuses;
+if (typeof meta.bioTech === 'boolean') rec.bt = meta.bioTech;
+if (typeof meta.bioAcg === 'boolean') rec.ba = meta.bioAcg;
 scheduleSave();
 }
 
@@ -212,10 +236,8 @@ if (ACG_HOSTS.some((h) => host === h || host.endsWith('.' + h))) acgDomain = tru
 if (hasExt) bits |= 4;
 if (LURE_WORDS.some((w) => lower.includes(w))) bits |= 8;
 if (hasMsg) bits |= 16;
-let techHits = 0;
-for (const w of TECH_WORDS) if (lower.includes(w)) techHits++;
-if (techDomain || techHits >= 2 || text.includes('`')) bits |= 32;
-if (acgDomain || ACG_WORDS.some((w) => lower.includes(w))) bits |= 64;
+if (techDomain || wordIn(TECH_STRONG_C, lower) || countDistinctWords(TECH_WEAK_C, lower) >= 2 || text.includes('`')) bits |= 32;
+if (acgDomain || wordIn(ACG_STRONG_C, lower) || countDistinctWords(ACG_WEAK_C, lower) >= 2) bits |= 64;
 const len = text.replace(/https?:\/\/\S+/g, '').replace(/@\w+/g, '').trim().length;
 return { bits, len};
 }
@@ -246,13 +268,30 @@ const followingThem = typeof node.relationship_perspectives?.following === 'bool
 const createdRaw = node.core?.created_at?? node.legacy?.created_at;
 const createdMs = typeof createdRaw === 'string'? Date.parse(createdRaw): NaN;
 const statuses = typeof node.legacy?.statuses_count === 'number'? node.legacy.statuses_count: undefined;
-if (hasCounts || followedBy!== null || followingThem!== null ||!Number.isNaN(createdMs) || statuses!== undefined) {
+// bio 信号: 只存「命中技术/ACG」两个标记, 不存简介原文。bio 只当助推器, 不单独定标签。
+let bioTech, bioAcg;
+const desc = node.legacy?.description;
+if (typeof desc === 'string') {
+const dl = desc.toLowerCase();
+let dTech = false, dAcg = false;
+const dUrls = Array.isArray(node.legacy?.entities?.description?.urls)? node.legacy.entities.description.urls: [];
+for (const u of dUrls) {
+const host = (u?.expanded_url || '').toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+if (!host) continue;
+if (TECH_HOSTS.some((h) => host === h || host.endsWith('.' + h))) dTech = true;
+if (ACG_HOSTS.some((h) => host === h || host.endsWith('.' + h))) dAcg = true;
+}
+bioTech = dTech || wordIn(TECH_STRONG_C, dl) || countDistinctWords(TECH_WEAK_C, dl) >= 2;
+bioAcg = dAcg || wordIn(ACG_STRONG_C, dl) || countDistinctWords(ACG_WEAK_C, dl) >= 2;
+}
+if (hasCounts || followedBy!== null || followingThem!== null ||!Number.isNaN(createdMs) || statuses!== undefined || bioTech!== undefined) {
 upsertUserMeta(userScreenName, {
 followers: hasCounts? followers: undefined,
 following: hasCounts? following: undefined,
 followedBy, followingThem,
 createdAtMs: createdMs,
 statuses,
+bioTech, bioAcg,
 });
 }
 }
@@ -425,9 +464,32 @@ const colors = { '抽奖/福利': '#dc2626', '外链/引流': '#ea580c', '技术
 let badge = null, tendency = null;
 if (n >= 15 && lot >= 5 && lot / n >= 0.30) badge = '抽奖/福利';
 else if (m >= 15 && ext / m >= 0.5 && (lure / m >= 0.2 || msg / m >= 0.3)) badge = '外链/引流';
-else if (m >= 15 && tech / m >= 0.30) { if (m >= 20) badge = '技术/开发'; else tendency = '技术/开发';}
-else if (m >= 15 && acg / m >= 0.35) { if (m >= 20) badge = 'ACG/游戏'; else tendency = 'ACG/游戏';}
-else if (m >= 15 && med / m >= 0.65 && lenSum / m <= 40) { if (m >= 20) badge = '图频为主'; else tendency = '图频为主';}
+else {
+// 技术/ACG 分档 (v2.4): 比例+绝对数双条件; bio 命中同类时门槛放宽, 但 bio 不单独定标签
+const tier = (hits, bioHit) => {
+if (m <= 0 || hits <= 0) return null;
+const rate = hits / m;
+if (bioHit) {
+if (m >= 12 && hits >= 3 && rate >= 0.15) return 'badge';
+if (m >= 8 && hits >= 2 && rate >= 0.08) return 'tendency';
+return null;
+}
+if (m >= 15 && hits >= 5 && rate >= 0.25) return 'badge';
+if (m >= 10 && hits >= 3 && rate >= 0.15) return 'tendency';
+return null;
+};
+const picTier = (m >= 20 && med / m >= 0.65 && lenSum / m <= 40)? 'badge'
+: (m >= 15 && med / m >= 0.65 && lenSum / m <= 40)? 'tendency': null;
+const cands = [
+['技术/开发', tier(tech, rec.bt)],
+['ACG/游戏', tier(acg, rec.ba)],
+['图频为主', picTier],
+];
+const hitBadge = cands.find((c) => c[1] === 'badge');
+const hitTend = cands.find((c) => c[1] === 'tendency');
+if (hitBadge) badge = hitBadge[0];
+else if (hitTend) tendency = hitTend[0];
+}
 if (!badge &&!tendency && m >= 25 && n > 0 && rec.s.length / n >= 0.6 && ext / m <= 0.1) tendency = '日常/随记';
 return { badge, tendency, color: badge? colors[badge]: '#64748b', m, n};
 }
