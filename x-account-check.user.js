@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.6.2
+// @version 2.7.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -720,30 +720,66 @@ openai: { label: 'OpenAI', defModel: 'gpt-4o-mini' },
 function aiConfig() {
 try { return JSON.parse(GM_getValue('xac_ai_cfg', 'null')) || null; } catch (_) { return null; }
 }
-function setupAi() {
-const cur = aiConfig();
-if (!cur) {
-const ok = confirm('启用「AI 一句话画像」前请确认:\n\n'
-+ '1. 发送内容: 目标账号的显示名、简介、最近公开帖子摘录。不含你的 cookie、令牌、私信等任何私密信息。\n'
-+ '2. 发送去向: 只发往你自己填写的 AI 服务商, 不经过脚本作者或任何中间服务器。\n'
-+ '3. 性质: 这是把他人公开帖子发给外部 AI 服务的行为, 请自行确认该服务商的数据政策。\n'
-+ '4. 费用由你的 API 账户承担; 密钥只保存在 Tampermonkey 隔离存储里, 不会暴露给 X 页面。\n\n'
-+ '点「确定」继续设置, 点「取消」放弃。');
-if (!ok) return;
+function openAiSettings() {
+if (document.getElementById('xac-ai-modal')) return;
+const cur = aiConfig() || { provider: 'deepseek', apiKey: '', model: '' };
+const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+const cardBg = dark? '#1e293b': '#ffffff';
+const fg = dark? '#e2e8f0': '#0f172a';
+const sub = dark? '#94a3b8': '#64748b';
+const inputBg = dark? '#0f172a': '#f8fafc';
+const border = dark? '#334155': '#cbd5e1';
+const overlay = document.createElement('div');
+overlay.id = 'xac-ai-modal';
+overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:999999;display:flex;align-items:flex-start;justify-content:center;';
+const card = document.createElement('div');
+card.style.cssText = `margin-top:8vh;width:420px;max-width:92vw;max-height:84vh;overflow:auto;background:${cardBg};color:${fg};border-radius:14px;padding:18px 20px;font-size:13px;line-height:1.55;box-shadow:0 12px 40px rgba(0,0,0,.45);`;
+const label = 'display:block;margin:10px 0 4px;font-weight:600;';
+const input = `width:100%;box-sizing:border-box;padding:7px 10px;border-radius:8px;border:1px solid ${border};background:${inputBg};color:${fg};font-size:13px;`;
+card.innerHTML = '<div style="font-size:15px;font-weight:700;">⚙ AI 一句话画像 · 设置</div>'
++ `<div style="margin-top:8px;color:${sub};font-size:12px;">发送内容只有目标账号的显示名、简介和公开帖子摘录, 不含你的 cookie / 令牌 / 私信。只直发你选的服务商, 不经任何中间服务器。费用走你的 API 账户; 密钥只存 Tampermonkey 隔离存储, 不暴露给 X 页面。</div>`
++ `<label style="${label}">服务商</label><select id="xac-set-provider" style="${input}">`
++ Object.entries(AI_PROVIDERS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('') + '</select>'
++ `<label style="${label}">API Key</label><input id="xac-set-key" type="password" autocomplete="off" placeholder="粘贴你的 API Key" style="${input}">`
++ `<label style="${label}">模型</label><input id="xac-set-model" list="xac-model-list" style="${input}"><datalist id="xac-model-list"></datalist>`
++ `<div id="xac-set-hint" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
++ '<div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">'
++ '<button id="xac-set-clear" style="padding:6px 12px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + sub + ';cursor:pointer;">清除配置</button>'
++ '<button id="xac-set-cancel" style="padding:6px 14px;border-radius:999px;border:1px solid ' + border + ';background:transparent;color:' + fg + ';cursor:pointer;">取消</button>'
++ '<button id="xac-set-save" style="padding:6px 16px;border-radius:999px;border:none;background:#2563eb;color:#fff;cursor:pointer;font-weight:600;">保存</button></div>';
+overlay.appendChild(card);
+document.body.appendChild(overlay);
+const sel = card.querySelector('#xac-set-provider');
+const keyIn = card.querySelector('#xac-set-key');
+const modelIn = card.querySelector('#xac-set-model');
+const hint = card.querySelector('#xac-set-hint');
+const list = card.querySelector('#xac-model-list');
+const MODEL_SUGGESTIONS = { deepseek: ['deepseek-chat', 'deepseek-reasoner'], gemini: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'], openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'] };
+function syncProvider(keepModel) {
+const pv = AI_PROVIDERS[sel.value];
+list.innerHTML = MODEL_SUGGESTIONS[sel.value].map((m) => `<option value="${m}">`).join('');
+if (!keepModel) modelIn.value = pv.defModel;
+hint.textContent = '默认模型: ' + pv.defModel + ' (可改成你账号可用的其他模型)';
 }
-const pNum = prompt('选择 AI 服务商 (输入数字):\n1 = DeepSeek (便宜, 推荐)\n2 = Gemini\n3 = OpenAI', cur? (cur.provider === 'gemini'? '2': cur.provider === 'openai'? '3': '1'): '1');
-const provider = pNum === '2'? 'gemini': pNum === '3'? 'openai': pNum === '1'? 'deepseek': null;
-if (!provider) return;
-const key = prompt(`填入 ${AI_PROVIDERS[provider].label} 的 API Key (只存本地隔离存储):`, '');
-if (!key) return;
-const model = prompt('模型名 (留空用推荐默认):', cur && cur.provider === provider? cur.model: AI_PROVIDERS[provider].defModel);
+sel.value = cur.provider in AI_PROVIDERS? cur.provider: 'deepseek';
+keyIn.value = cur.apiKey || '';
+modelIn.value = cur.model || AI_PROVIDERS[sel.value].defModel;
+syncProvider(true);
+sel.onchange = () => syncProvider(false);
+function close() { overlay.remove(); }
+overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
+card.querySelector('#xac-set-cancel').onclick = close;
+card.querySelector('#xac-set-clear').onclick = () => { try { GM_setValue('xac_ai_cfg', 'null'); } catch (_) {} close(); scheduleRender(); };
+card.querySelector('#xac-set-save').onclick = () => {
+const key = keyIn.value.trim();
+if (!key) { hint.textContent = '⚠ 先填 API Key 才能保存'; hint.style.color = '#dc2626'; return; }
 try {
-GM_setValue('xac_ai_cfg', JSON.stringify({ provider, apiKey: key.trim(), model: (model || AI_PROVIDERS[provider].defModel).trim() }));
-alert('AI 画像已设置: ' + AI_PROVIDERS[provider].label + ' / ' + (model || AI_PROVIDERS[provider].defModel));
-} catch (e) { alert('保存失败: ' + e.message); }
+GM_setValue('xac_ai_cfg', JSON.stringify({ provider: sel.value, apiKey: key, model: modelIn.value.trim() || AI_PROVIDERS[sel.value].defModel }));
+} catch (e) { hint.textContent = '保存失败: ' + e.message; return; }
+close();
 scheduleRender();
+};
 }
-
 const AI_CATEGORIES = ['VRChat/虚拟社交', 'DJ/音乐活动', '视觉/设计创作', '技术/开发', 'ACG/二次元', '生活/日常', '资讯/商业', '其他/信息不足'];
 function buildAiMessages(cache, handle) {
 let system = '你是一个 X (推特) 账号画像分析师。根据账号的显示名、简介和最近帖子, 判断这个账号主要在做什么。'
@@ -812,7 +848,7 @@ let aiBusy = false;
 async function runAiAnalysis(handle) {
 if (aiBusy) return;
 let cfg = aiConfig();
-if (!cfg) { setupAi(); cfg = aiConfig(); if (!cfg) return; }
+if (!cfg) { openAiSettings(); return; }
 const key = handle.toLowerCase();
 const cache = textCache.get(key);
 const recForHint = userStore.get(key);
@@ -1228,7 +1264,7 @@ if (hvBtn) hvBtn.onclick = () => { if (autoHarvest) stopAutoHarvest(false); else
 const aiBtn = document.getElementById('xac-ai-btn');
 if (aiBtn) aiBtn.onclick = () => runAiAnalysis(handle);
 const aiCfgBtn = document.getElementById('xac-ai-cfg');
-if (aiCfgBtn) aiCfgBtn.onclick = () => setupAi();
+if (aiCfgBtn) aiCfgBtn.onclick = () => openAiSettings();
 }
 
 // ---------- 6. 调度与观察 ----------
