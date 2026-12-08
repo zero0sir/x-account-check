@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X查成分 - FF比・风格标签・内容标签
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 3.8.0
+// @version 3.9.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。默认零额外请求、不碰 cookie，只收割页面自己已加载的响应数据；AI 一句话画像为手动开启的可选功能，仅在点击时把目标账号的公开资料发往你自己配置的 AI API。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -933,8 +933,8 @@ zhipu: { label: '智谱GLM（国内·免费模型）', defModel: 'glm-4-flash' }
 let _prefsCache = null;
 function xacPrefs() {
 if (_prefsCache) return _prefsCache;
-let p = { dim: true, packs: {} };
-try { const raw = JSON.parse(GM_getValue('xac_prefs', 'null')); if (raw && typeof raw === 'object') p = { dim: raw.dim !== false, packs: raw.packs || {} }; } catch (_) {}
+let p = { dim: true, packs: {}, autoAi: false };
+try { const raw = JSON.parse(GM_getValue('xac_prefs', 'null')); if (raw && typeof raw === 'object') p = { dim: raw.dim !== false, packs: raw.packs || {}, autoAi: raw.autoAi === true }; } catch (_) {}
 _prefsCache = p;
 return p;
 }
@@ -979,7 +979,8 @@ card.innerHTML = '<div style="font-size:15px;font-weight:700;">✦ AI 印象摘�
 + `<label style="${label}">模型</label><select id="xac-set-model" style="${input}"></select><input id="xac-set-model-custom" placeholder="输入自定义模型名" style="${input};margin-top:6px;display:none;">`
  + `<div id="xac-set-hint" style="margin-top:4px;color:${sub};font-size:12px;"></div>`
 + `<div style="margin-top:14px;border-top:1px solid ${border};padding-top:10px;"><div style="font-weight:600;">本地偏好</div>`
-+ `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;cursor:pointer;"><input type="checkbox" id="xac-pref-dim"> 调暗低质账号（低 FF / 转推为主）</label>`
+ + `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;cursor:pointer;"><input type="checkbox" id="xac-pref-dim"> 调暗低质账号（低 FF / 转推为主）</label>`
++ `<label style="display:flex;gap:6px;align-items:flex-start;margin-top:6px;cursor:pointer;"><input type="checkbox" id="xac-pref-autoai" style="margin-top:2px;"><span>配了 API 后，打开主页自动生成 AI 摘要<span style="display:block;color:${sub};font-size:12px;">每个新账号首次打开时调用一次你配置的服务商（免费额度一般够用；付费服务商会产生少量费用）</span></span></label>`
 + `<div style="margin-top:8px;color:${sub};font-size:12px;">兴趣包（默认关；样本一直在收，开启立即生效，改动即存）</div>`
 + `<div style="display:flex;gap:14px;margin-top:4px;flex-wrap:wrap;"><label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" id="xac-pack-movie"> 影视/娱乐</label><label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" id="xac-pack-food"> 美食/料理</label><label style="display:flex;gap:6px;align-items:center;cursor:pointer;"><input type="checkbox" id="xac-pack-travel"> 旅行/出行</label></div>`
 + `<div style="margin-top:12px;display:flex;gap:8px;"><button id="xac-export" style="padding:6px 12px;border-radius:999px;border:1px solid ${border};background:transparent;color:${fg};cursor:pointer;">导出数据</button><button id="xac-import" style="padding:6px 12px;border-radius:999px;border:1px solid ${border};background:transparent;color:${fg};cursor:pointer;">导入数据</button><input type="file" id="xac-import-file" accept="application/json" style="display:none;"></div>`
@@ -1035,10 +1036,13 @@ card.querySelector('#xac-set-cancel').onclick = close;
 card.querySelector('#xac-set-clear').onclick = () => { try { GM_setValue('xac_ai_cfg', 'null'); } catch (_) {} close(); scheduleRender(); };
 const prefDimEl = card.querySelector('#xac-pref-dim');
 prefDimEl.checked = xacPrefs().dim !== false;
+const prefAutoAiEl = card.querySelector('#xac-pref-autoai');
+prefAutoAiEl.checked = xacPrefs().autoAi === true;
 const packEls = { movie: card.querySelector('#xac-pack-movie'), food: card.querySelector('#xac-pack-food'), travel: card.querySelector('#xac-pack-travel') };
 for (const [pid, el] of Object.entries(packEls)) el.checked = Boolean(xacPrefs().packs[pid]);
-const pushPrefs = () => { savePrefs({ dim: prefDimEl.checked, packs: { movie: packEls.movie.checked, food: packEls.food.checked, travel: packEls.travel.checked } }); scheduleRender(); };
+const pushPrefs = () => { savePrefs({ dim: prefDimEl.checked, autoAi: prefAutoAiEl.checked, packs: { movie: packEls.movie.checked, food: packEls.food.checked, travel: packEls.travel.checked } }); scheduleRender(); };
 prefDimEl.onchange = pushPrefs;
+prefAutoAiEl.onchange = pushPrefs;
 for (const el of Object.values(packEls)) el.onchange = pushPrefs;
 card.querySelector('#xac-export').onclick = () => {
 try {
@@ -1169,10 +1173,12 @@ if (!parsed) throw new Error('AI 返回内容解析失败, 原文: ' + String(ra
 return parsed;
 }
 let aiBusy = false;
-async function runAiAnalysis(handle) {
+const autoAiTried = new Set();
+async function runAiAnalysis(handle, opts) {
+const silent = Boolean(opts && opts.silent);
 if (aiBusy) return;
 let cfg = aiConfig();
-if (!cfg) { openAiSettings(); return; }
+if (!cfg) { if (!silent) openAiSettings(); return; }
 const key = handle.toLowerCase();
 const cache = textCache.get(key);
 const recForHint = userStore.get(key);
@@ -1182,7 +1188,7 @@ if (cc.roles && cc.roles.length) cache.hint = '候选子角色 ' + cc.roles.map(
 else if (cc.badge) cache.hint = '本地分类 ' + cc.badge;
 }
 if (!cache || cache.texts.length < 3) {
-alert('这个人内存里的帖子样本只有 ' + (cache? cache.texts.length: 0) + ' 条 (需要至少 3 条)。\n先点「自动攒样本」或在本页多滚动一会儿, 再回来点 AI 画像。\n(样本只存内存, 刷新页面会清空)');
+if (!silent) alert('这个人内存里的帖子样本只有 ' + (cache? cache.texts.length: 0) + ' 条 (需要至少 3 条)。\n先点「自动攒样本」或在本页多滚动一会儿, 再回来点 AI 画像。\n(样本只存内存, 刷新页面会清空)');
 return;
 }
 aiBusy = true;
@@ -1207,7 +1213,7 @@ let extra = '';
 if (e.status === 404 || /no longer available|not available|not found|NOT_FOUND/i.test(e.message)) extra = '\n\n这个模型对你的账号不可用, 点面板右上角齿轮换个模型再试。';
 else if (e.status === 429 || e.status === 503 || /high demand|overloaded|temporarily|并发/i.test(e.message)) extra = '\n\n已经自动重试了 3 次还是忙: 这是服务商那边挤/限流, 免费模型常见。等几分钟再试, 或换个模型/服务商。';
 else if (e.status === 401 || e.status === 403 || /authentication|api key|invalid.*key/i.test(e.message)) extra = '\n\n像是 Key 不对或没权限: 点面板右上角齿轮检查 API Key。';
-alert('AI 分析失败: ' + e.message + extra);
+if (!silent) alert('AI 分析失败: ' + e.message + extra);
 } finally {
 aiBusy = false;
 scheduleRender();
@@ -1590,6 +1596,10 @@ const d = new Date(rec.ca);
 createdTxt = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}（约 ${(ai.ageDays / 365.25).toFixed(1)} 年 · ${ai.ageDays.toLocaleString()} 天前）`;
 }
 const sampleN = style? style.allTotal: 0;
+if (xacPrefs().autoAi && !aiBusy && !aiResults.has(handle.toLowerCase()) && !autoAiTried.has(handle.toLowerCase())) {
+const tc = textCache.get(handle.toLowerCase());
+if (aiConfig() && tc && tc.texts.length >= 3) { autoAiTried.add(handle.toLowerCase()); runAiAnalysis(handle, { silent: true }); }
+}
 const harvesting = autoHarvest && autoHarvest.handle === handle.toLowerCase();
 const aiResP = aiResults.get(handle.toLowerCase());
 const T = xacTokens();
