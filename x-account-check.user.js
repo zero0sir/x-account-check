@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name X账号体检 v2 (干净版) - FF比・风格标签・时间线chip
 // @namespace https://iki-homepage.ylf1022.workers.dev/
-// @version 2.2.0
+// @version 2.3.0
 // @description 在 X 时间线和个人主页给账号贴 FF比与风格/内容标签。零额外请求、零外传、不碰 cookie，只收割页面自己已加载的响应数据。
 // @author Rikka (for iki)
 // @match https://x.com/*
@@ -46,6 +46,8 @@
 * 关注 >=2000 且 FF<0.5（大号不再误伤）。
 * 0.2–5.0 灰色；<0.2 红色警戒；>=10 绿色强调。
 * FF<0.25 且对方没回关你，或已确认的转推为主且 FF<0.6；帖子详情/回复串页（/status/）不调暗。
+* 【自动攒样本】个人主页板里有按钮：点后脚本自动向下滚动本页（页面自己加载、脚本只收割），
+* 攒满 70 条、连续无新增或滚满 40 轮自动停，停后回到页顶。仍是零主动请求。
 */
 
 (function () {
@@ -719,6 +721,35 @@ if (c && c.isConnected) c.remove();
 hostContainers.delete(host);
 }
 
+// ---------- 4.5 自动攒样本（主页自动滚动，页面自己加载、脚本只收割） ----------
+let autoHarvest = null;
+function sampleTotal(key) {
+const rec = userStore.get(key);
+return rec? rec.s.length + rec.p.length + rec.q.length + rec.r.length: 0;
+}
+function stopAutoHarvest(backToTop) {
+if (autoHarvest) { clearInterval(autoHarvest.timer); autoHarvest = null; }
+if (backToTop) window.scrollTo(0, 0);
+scheduleRender();
+}
+function startAutoHarvest(handle) {
+stopAutoHarvest(false);
+const key = handle.toLowerCase();
+autoHarvest = { handle: key, rounds: 0, stale: 0, last: sampleTotal(key), timer: null };
+autoHarvest.timer = setInterval(() => {
+if (!autoHarvest) return;
+const cur = getProfileHandle();
+if (!cur || cur.toLowerCase() !== autoHarvest.handle) { stopAutoHarvest(false); return; }
+window.scrollBy(0, Math.floor(window.innerHeight * 0.9));
+autoHarvest.rounds++;
+const now = sampleTotal(autoHarvest.handle);
+if (now === autoHarvest.last) autoHarvest.stale++; else { autoHarvest.stale = 0; autoHarvest.last = now; }
+if (now >= MAX_TWEETS_PER_USER || autoHarvest.stale >= 4 || autoHarvest.rounds >= 40) stopAutoHarvest(true);
+scheduleRender();
+}, 900);
+scheduleRender();
+}
+
 // ---------- 5. 个人主页详细面板（用店里数据，比 v1 的 DOM 版准） ----------
 function getProfileHandle() {
 const parts = location.pathname.split('/').filter(Boolean);
@@ -761,12 +792,20 @@ if (content.badge) chips.push(content.badge);
 if (hasFF && rec.fr >= MASS_FOLLOW_THRESHOLD && rec.f / rec.fr < MASS_FOLLOW_FF) chips.push('关注过多');
 if (ai && ai.ageDays <= NEW_ACCOUNT_DAYS) chips.push(ai.ageDays < 1? '新号·<1天': `新号·${ai.ageDays}天`);
 if (ai && Math.floor(ai.ageYears) >= VETERAN_YEARS) chips.push(`老号·${Math.floor(ai.ageYears)}年`);
+const sampleN = style? style.allTotal: 0;
+const harvesting = autoHarvest && autoHarvest.handle === handle.toLowerCase();
+const btnStyle = 'display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;border:1px solid rgba(128,128,128,.5);background:rgba(128,128,128,.12);font-size:12px;cursor:pointer;color:inherit;';
+const btnHtml = harvesting
+? `<button id="xac-harvest-btn" style="${btnStyle}">⏹ 停止攒样本（已攒 ${sampleN}/70 条）</button>`
+: sampleN >= MAX_TWEETS_PER_USER
+? `<div style="margin-top:8px;font-size:12px;opacity:.65;">样本已满（70 条），分类已按全量样本计算</div>`
+: `<button id="xac-harvest-btn" style="${btnStyle}">▶ 自动攒样本（当前 ${sampleN} 条 · 点后自动向下滚动本页）</button>`;
 const html = `<div style="font-size:13px;line-height:1.6;">`
 + `<div style="margin-bottom:4px;">${chips.map((c) => `<span style="display:inline-block;padding:1px 8px;margin:0 4px 4px 0;border-radius:999px;background:#334155;color:#fff;font-size:12px;line-height:18px;">${c}</span>`).join('')}</div>`
 + `<div style="border:1px solid rgba(128,128,128,.35);border-radius:12px;padding:10px 12px;background:rgba(128,128,128,.06);">`
 + `<div>@${handle} · X账号体检 v2</div><div>◯ ${relTxt}</div>`
 + `<div>📊 FF比: ${ffTxt}（${countsTxt}）</div><div>📝 形式: ${styleTxt}</div><div>🏷 内容: ${contentTxt}</div><div>📅 创建: ${createdTxt}</div>`
-+ `<div style="opacity:.65;font-size:11px;">数据来源：本页及浏览过程中 X 自己返回的响应，本地攒存，无外部发送。内容分类为本地关键词估算，仅供参考。</div></div></div>`;
++ `<div style="opacity:.65;font-size:11px;">数据来源：本页及浏览过程中 X 自己返回的响应，本地攒存，无外部发送。内容分类为本地关键词估算，仅供参考。</div>${btnHtml}</div></div>`;
 // 插入到粉丝/关注数那一行的外层下方 (只在主列里找, 防标签页误爆)
 const col = document.querySelector('[data-testid="primaryColumn"]') || document;
 let anchor = null;
@@ -790,6 +829,8 @@ panel.id = PANEL_ID;
 panel.style.marginTop = '8px';
 panel.innerHTML = html;
 after.insertAdjacentElement('afterend', panel);
+const hvBtn = document.getElementById('xac-harvest-btn');
+if (hvBtn) hvBtn.onclick = () => { if (autoHarvest) stopAutoHarvest(false); else startAutoHarvest(handle); };
 }
 
 // ---------- 6. 调度与观察 ----------
